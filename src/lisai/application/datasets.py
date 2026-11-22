@@ -33,6 +33,8 @@ class TrainingDatasetEntry:
     description: str | None
     quick_hdn_eligible: bool
     quick_recording_count: int
+    source_data_types: tuple[str, ...] = ()
+    prepared_data_types: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -76,6 +78,8 @@ def list_training_datasets(settings) -> list[TrainingDatasetEntry]:
             data_types=data_types, available_roles=tuple(sorted(roles)),
             description=str(info["description"]) if info.get("description") is not None else None,
             quick_hdn_eligible=eligible, quick_recording_count=count,
+            source_data_types=tuple(sorted(info.get("sources", {}))),
+            prepared_data_types=tuple(sorted(info.get("outputs", {}))),
         ))
     return entries
 

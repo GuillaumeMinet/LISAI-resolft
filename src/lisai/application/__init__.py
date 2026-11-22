@@ -37,6 +37,15 @@ from .quick_snapshots import (QuickTrainingSnapshot, create_quick_training_snaps
 from .train_restore import (QuickTrainingRequest, QuickTrainingPreflight, RestorePlan, RestoreResult,
                             preview_quick_training, commit_quick_training,
                             plan_restore_from_run, restore_quick_training)
+from .dataset_sources import (RegisteredSource, register_training_dataset_source,
+                              list_registered_sources)
+from .preprocessing import (PreprocessPipelineOption, PreprocessConfigSource,
+                            PreprocessingPreflight, list_preprocess_pipelines,
+                            list_preprocess_config_sources, preview_preprocessing,
+                            run_preprocessing)
+from .prepared_data import (PreparedInputOption, PreparedDatasetChangePreview,
+                            list_prepared_inputs, preview_prepared_dataset_change,
+                            apply_prepared_dataset_change)
 from .workspace import create_workspace, validate_workspace
 from .noise_models import NoiseModelEntry, list_noise_model_entries
 from .jobs import TrainingLaunchRequest, JobSnapshot
@@ -45,6 +54,12 @@ from .inference_io import (InferenceProvenance, TiffInputInfo, load_inference_ti
                            save_prediction_tiff)
 
 __all__ = [
+    "RegisteredSource", "register_training_dataset_source", "list_registered_sources",
+    "PreprocessPipelineOption", "PreprocessConfigSource", "PreprocessingPreflight",
+    "list_preprocess_pipelines", "list_preprocess_config_sources",
+    "preview_preprocessing", "run_preprocessing",
+    "PreparedInputOption", "PreparedDatasetChangePreview", "list_prepared_inputs",
+    "preview_prepared_dataset_change", "apply_prepared_dataset_change",
     "create_workspace", "validate_workspace",
     "QuickTrainingRequest", "QuickTrainingPreflight", "RestorePlan", "RestoreResult",
     "preview_quick_training", "commit_quick_training", "plan_restore_from_run",

@@ -68,7 +68,7 @@ def load_dataset_info(path: str | Path, dataset_name: str | None) -> dict[str, A
 def registry_data_types(info: Mapping[str, Any]) -> set[str]:
     """Return data type keys described by a registry entry."""
     keys: set[str] = set()
-    for section_name in ("defaults", "structure", "outputs", "size", "split"):
+    for section_name in ("defaults", "structure", "outputs", "size", "split", "sources"):
         section = info.get(section_name)
         if isinstance(section, Mapping):
             keys.update(str(key) for key in section)
