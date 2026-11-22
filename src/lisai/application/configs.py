@@ -22,6 +22,8 @@ def list_config_sources(settings, *, task: str | None = None,
     # is not a standalone experiment YAML and cannot be saved with this editor.
     selected = []
     for entry in entries:
+        if entry.kind == "local" and entry.relative_path.replace("\\", "/").split("/", 1)[0] == "_quick":
+            continue
         if entry.kind == "example" and entry.ownership == "built-in":
             body, _metadata, _location = load_training_config(entry.relative_path, stg=settings)
             if not isinstance(body.get("experiment"), dict):

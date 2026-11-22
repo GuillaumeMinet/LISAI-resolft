@@ -12,7 +12,8 @@ def list_user_training_configs(settings) -> list[tuple[str, Path]]:
     from lisai.config.io.config_paths import ConfigPathResolver
 
     return [(name, Path(file)) for name, file in
-            ConfigPathResolver("training", stg=settings).user_config_paths()]
+            ConfigPathResolver("training", stg=settings).user_config_paths()
+            if name.split("/", 1)[0] != "_quick"]
 
 
 def validate_training_yaml_text(text: str, settings):
