@@ -371,6 +371,31 @@ def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
             temp_path.unlink(missing_ok=True)
 
 
+def _load_quick_snapshot_for_prediction(source: Path, data_format: str):
+    """Interpret QYX/IYX as time *only* for an explicitly typed quick snapshot.
+
+    APP-1's generic file-opening API remains strict: it cannot assume Q means
+    time. A WF-1 snapshot, by contrast, was created with an explicit TYX
+    selection and validated TIFF headers, so its axes are unambiguous here.
+    """
+    import numpy as np
+    from tifffile import TiffFile
+    from lisai.application.inference_io import TiffInputInfo
+
+    expected = "YX" if data_format == "single" else "TYX"
+    accepted = {expected} | ({"QYX", "IYX"} if data_format == "timelapse" else set())
+    with TiffFile(source) as tif:
+        if len(tif.series) != 1:
+            raise ValueError(f"{source.name}: expected exactly one image series.")
+        axes = str(tif.series[0].axes).upper()
+        if axes not in accepted:
+            raise ValueError(f"{source.name}: axes {axes!r} incompatible with snapshot format {data_format!r}.")
+        data = np.asarray(tif.series[0].asarray())
+    if data.ndim != len(expected) or any(dim < 1 for dim in data.shape) or data.dtype.kind not in "uif":
+        raise ValueError(f"{source.name}: invalid grayscale image {data.shape}, {data.dtype}.")
+    return data, TiffInputInfo(source, expected, tuple(data.shape), str(data.dtype))
+
+
 def restore_quick_training(
     plan: RestorePlan, *, settings: Settings,
     retry_failed: bool = True,
@@ -394,7 +419,7 @@ def restore_quick_training(
     plan = current
     from lisai.api import predict
     from lisai.application.inference_io import (
-        InferenceProvenance, load_inference_tiff, save_prediction_tiff,
+        InferenceProvenance, save_prediction_tiff,
     )
     from lisai.config.models.inference import ApplyOverrides, CheckpointOverrides
 
@@ -443,7 +468,7 @@ def restore_quick_training(
             persist()
             continue
         try:
-            data, metadata = load_inference_tiff(source)
+            data, metadata = _load_quick_snapshot_for_prediction(source, plan.snapshot.data_format)
             prediction, info = predict(
                 RunRef(plan.run_id), data, settings=settings,
                 overrides=overrides, return_info=True,

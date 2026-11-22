@@ -68,7 +68,12 @@ class TrainingWorkspaceWidget(QtWidgets.QWidget):
         configuration_layout = QtWidgets.QVBoxLayout(configuration)
         self._build_quick_hdn_creator(configuration_layout, configuration)
         self.editor = TrainingConfigEditorWidget(settings, configuration, embedded=True)
-        self.editor.dataset_selection_provider = lambda: self.data_page.selected_dataset_name
+        self.editor.dataset_selection_provider = lambda: (
+            self.data_page.preparation.dataset_name
+            if self.data_page.pages.currentWidget() is self.data_page.preparation
+            else self.data_page.selected_dataset_name
+        )
+        self.data_page.preparation.document_provider = lambda: self.editor.document
         configuration_layout.addWidget(self.editor, 1)
         self.tabs.addTab(configuration, "2 · Configuration")
 
@@ -100,7 +105,7 @@ class TrainingWorkspaceWidget(QtWidgets.QWidget):
     def _build_quick_hdn_creator(self, layout, parent):
         # Creation-only fields, not a second live scientific parameter form.
         # Once a draft exists, the shared editor owns all experiment values.
-        self.quick_toggle = QtWidgets.QPushButton("Quick HDN from raw dataset…", parent)
+        self.quick_toggle = QtWidgets.QPushButton("Legacy Quick HDN draft from registered raw dataset…", parent)
         self.quick_toggle.setCheckable(True)
         self.quick_toggle.setChecked(False)
         layout.addWidget(self.quick_toggle)
@@ -122,7 +127,7 @@ class TrainingWorkspaceWidget(QtWidgets.QWidget):
         form.addWidget(create)
         layout.addWidget(self.quick_group)
         self.quick_hint = QtWidgets.QLabel(
-            "For unprepared raw recordings only. After creation, edit βKL, noise model, "
+            "Legacy registered raw recordings only. For Train & Restore on new recordings, use the quick workflow. After creation, edit βKL, noise model, "
             "splits and optimization in the shared configuration editor below.", parent)
         self.quick_hint.setWordWrap(True)
         self.quick_hint.setVisible(False)

@@ -112,7 +112,8 @@ class StandaloneInferencePage(QtWidgets.QWidget):
         self.open_button.setEnabled(not running)
         self.run_button.setEnabled(not running and self._input is not None)
         self.controls.setEnabled(not running)
-        self.save_button.setEnabled(not running and self._prediction is not None)
+        self.save_button.setEnabled(not running and self._prediction is not None
+                                    and self._provenance is not None)
         self.use_model_button.setEnabled(not running)
 
     def _invalidate_result(self, *_):
@@ -141,6 +142,69 @@ class StandaloneInferencePage(QtWidgets.QWidget):
         self.status.setText("Image loaded. Select a model, then Run inference.")
         self._sync_buttons()
         return info
+
+    def show_restored_pair(self, restore_result, *, output_path=None):
+        """Display an existing WF-2 saved comparison; never rerun prediction.
+
+        Temporal correspondence is read from the authenticated restore manifest,
+        not inferred from file index. Input axes come from the snapshot's
+        explicit recording format, including verified unlabeled TIFF stacks.
+        """
+        import json
+        import numpy as np
+        from lisai.application.train_restore import _load_quick_snapshot_for_prediction
+        from lisai.application.inference_io import load_inference_tiff
+
+        if self.is_busy():
+            raise RuntimeError("Cannot show restored images while inference is active.")
+        outputs = (*restore_result.completed, *restore_result.skipped)
+        if not outputs:
+            raise ValueError("No successful restored image to display.")
+        output = Path(output_path) if output_path is not None else Path(outputs[0])
+        if output.resolve() not in {Path(path).resolve() for path in outputs}:
+            raise ValueError("Selected output is not part of this verified restore result.")
+        snapshot = restore_result.plan.snapshot
+        manifest = json.loads(restore_result.plan.manifest_path.read_text(encoding='utf-8'))
+        matches = [(source, manifest.get('recordings', {}).get(source.name))
+                   for source in snapshot.recording_paths
+                   if source.name + '.restored.tif' == output.name]
+        if len(matches) != 1:
+            raise ValueError("Restored image cannot be matched to one snapshot recording.")
+        source, record = matches[0]
+        if not isinstance(record, dict) or record.get('status') != 'completed':
+            raise ValueError("Restore manifest does not verify the selected output.")
+        original, input_info = _load_quick_snapshot_for_prediction(source, snapshot.data_format)
+        prediction, output_info = load_inference_tiff(output)
+        from lisai.evaluation.inference.results import PredictionInfo
+        info = PredictionInfo(
+            source_frame_indices=tuple(record['source_frame_indices']),
+            black_output_indices=tuple(record['black_output_indices']),
+        )
+        if output_info.axes != input_info.axes:
+            raise ValueError("Restored TIFF axes do not match the snapshot input.")
+        from lisai.qt.inference.alignment import FrameAlignment
+        from lisai.qt.inference.comparison import _image
+        _image(original, axes=input_info.axes, name="Input")
+        _image(prediction, axes=output_info.axes, name="Prediction")
+        FrameAlignment.from_info(
+            info,
+            input_frames=original.shape[0] if input_info.axes == 'TYX' else 1,
+            output_frames=prediction.shape[0] if output_info.axes == 'TYX' else 1,
+        )
+        # Update both panes only after validating the pair and its metadata.
+        self.comparison.set_input(original, axes=input_info.axes)
+        self.comparison.set_prediction(prediction, info=info)
+        self._input = original
+        self._input_info = input_info
+        self._prediction = np.asarray(prediction)
+        self._prediction_info = info
+        self._provenance = None  # already saved by WF-2; no Save As ambiguity
+        self._generation += 1
+        self.source_label.setText(source.name)
+        self.source_label.setToolTip(str(source))
+        self.axes_label.setText(f"{input_info.axes} · {' × '.join(map(str, input_info.shape))}")
+        self.status.setText(f"Restored with run {restore_result.plan.run_id}. Saved at: {output}")
+        self._sync_buttons()
 
     def open_tiff(self, *_):
         filename, _ = QtWidgets.QFileDialog.getOpenFileName(

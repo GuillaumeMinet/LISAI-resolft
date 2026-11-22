@@ -32,7 +32,8 @@ from .training import (
     quick_hdn_training_command,
     quick_hdn_training_document,
 )
-from .quick_snapshots import (QuickTrainingSnapshot, create_quick_training_snapshot,
+from .quick_snapshots import (QuickTrainingSnapshot, QuickSnapshotSummary, list_quick_snapshot_summaries,
+                              create_quick_training_snapshot,
                               load_quick_training_snapshot, list_quick_training_snapshots)
 from .train_restore import (QuickTrainingRequest, QuickTrainingPreflight, RestorePlan, RestoreResult,
                             preview_quick_training, commit_quick_training,
@@ -64,7 +65,8 @@ __all__ = [
     "QuickTrainingRequest", "QuickTrainingPreflight", "RestorePlan", "RestoreResult",
     "preview_quick_training", "commit_quick_training", "plan_restore_from_run",
     "restore_quick_training",
-    "QuickTrainingSnapshot", "create_quick_training_snapshot",
+    "QuickTrainingSnapshot", "QuickSnapshotSummary", "list_quick_snapshot_summaries",
+    "create_quick_training_snapshot",
     "load_quick_training_snapshot", "list_quick_training_snapshots",
     "find_new_completed_run", "get_installed_model_card", "get_installed_model_names",
     "list_hdn_noise_models", "list_reusable_training_datasets", "list_usable_training_runs",

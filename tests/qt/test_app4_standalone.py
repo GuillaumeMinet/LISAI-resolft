@@ -62,6 +62,11 @@ def test_standalone_composes_reusable_training_and_inference(qapp, settings):
     window.tabs.setCurrentIndex(1)
     window.tabs.setCurrentIndex(0)
     assert window.training.session is window.session
+    assert window.training.quick.session is window.session
+    assert window.training.benchmark.session is window.session
+    assert window.training.workflow.count() == 2
+    assert window.training.workflow.tabText(0) == "Train & Restore"
+    assert window.training.workflow.tabText(1) == "Develop & Benchmark"
     window.close()
 
 
@@ -188,5 +193,5 @@ def test_workspace_switch_constructs_training_with_widget_parent(qapp, settings,
     assert window.settings.WORKSPACE_ROOT == other.WORKSPACE_ROOT
     assert window.tabs.currentIndex() == 1
     assert window.training.parent() is window.tabs
-    assert window.training.data_page.recordings == ()
+    assert window.training.benchmark.data_page.recordings == ()
     window.close()

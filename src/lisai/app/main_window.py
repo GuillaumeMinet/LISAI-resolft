@@ -11,10 +11,10 @@ from qtpy import QtCore, QtWidgets
 
 from lisai.application.workspace import create_workspace, validate_workspace
 from lisai.config.settings import Settings
-from lisai.qt.training.workspace import TrainingWorkspaceWidget
 from lisai.qt.training_session import get_training_session
 
 from .inference_page import StandaloneInferencePage
+from .training_page import StandaloneTrainingPage
 
 
 def load_app_settings(workspace: str | Path, *, config_root: str | Path | None = None) -> Settings:
@@ -133,11 +133,19 @@ class LisaiMainWindow(QtWidgets.QMainWindow):
         layout.addLayout(header)
         self.tabs = QtWidgets.QTabWidget(central)
         layout.addWidget(self.tabs, 1)
-        self.training = TrainingWorkspaceWidget(settings, parent=self.tabs, session=self.session)
+        self.training = StandaloneTrainingPage(settings, parent=self.tabs, session=self.session)
         self.tabs.addTab(self.training, "Training")
         self.inference = StandaloneInferencePage(settings, self.tabs)
         self.tabs.addTab(self.inference, "Inference")
+        self.training.openRestoredRequested.connect(self._display_restored)
         self._refresh_header()
+
+    def _display_restored(self, result, output_path):
+        try:
+            self.inference.show_restored_pair(result, output_path=output_path)
+            self.tabs.setCurrentWidget(self.inference)
+        except Exception as exc:
+            QtWidgets.QMessageBox.warning(self, "Cannot display restored recording", str(exc))
 
     def _refresh_header(self):
         self.workspace_label.setText(f"Workspace: {self.settings.WORKSPACE_ROOT}")
@@ -147,10 +155,10 @@ class LisaiMainWindow(QtWidgets.QMainWindow):
         )
 
     def _check_transition(self, *, closing: bool) -> bool:
-        if self.inference.is_busy():
+        if self.inference.is_busy() or self.training.is_busy():
             QtWidgets.QMessageBox.information(
                 self, "Operation active",
-                "Finish the inference or model catalog/download operation before "
+                "Finish the active inference, restoration, preprocessing or import operation before "
                 + ("closing LISAI." if closing else "changing workspaces."),
             )
             return False
@@ -205,11 +213,12 @@ class LisaiMainWindow(QtWidgets.QMainWindow):
         previous_index = self.tabs.currentIndex()
         old_training = self.training
         self.settings = selected
-        self.training = TrainingWorkspaceWidget(selected, parent=self.tabs, session=self.session)
+        self.training = StandaloneTrainingPage(selected, parent=self.tabs, session=self.session)
         self.tabs.removeTab(0)
         self.tabs.insertTab(0, self.training, "Training")
         old_training.deleteLater()
         self.inference.set_settings(selected)
+        self.training.openRestoredRequested.connect(self._display_restored)
         self.tabs.setCurrentIndex(previous_index)
         self._refresh_header()
 

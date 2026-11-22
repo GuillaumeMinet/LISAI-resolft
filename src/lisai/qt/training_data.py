@@ -1,4 +1,4 @@
-"""Reusable registered-dataset selection and deliberate quick import controls.
+"""Reusable registered-dataset selection and reusable-import controls.
 
 No training configuration is created here. A dataset candidate is never written
 into a loaded YAML without an explicit review/Apply action.
@@ -59,14 +59,19 @@ class TrainingDataWidget(QtWidgets.QWidget):
         self.worker = None
         main = QtWidgets.QVBoxLayout(self)
         explanation = QtWidgets.QLabel(
-            "Choose any registered training dataset, or import independent TIFF/array "
-            "recordings. Applying a dataset to an existing YAML is a separate action.")
+            "Choose a registered dataset, prepare benchmark data, or deliberately import "
+            "a reusable legacy dataset. Quick Train & Restore uses separate unregistered snapshots.")
         explanation.setWordWrap(True)
         main.addWidget(explanation)
         self.pages = QtWidgets.QTabWidget(self)
         main.addWidget(self.pages, 1)
         self._build_existing()
         self._build_import()
+        from lisai.qt.training.preprocessing import DatasetPreparationWidget
+        self.preparation = DatasetPreparationWidget(settings, self.pages)
+        self.preparation.documentUpdated.connect(self.documentUpdated.emit)
+        self.preparation.catalogChanged.connect(self.refresh)
+        self.pages.insertTab(1, self.preparation, "Benchmark preparation")
         self.status = QtWidgets.QLabel(self)
         self.status.setWordWrap(True)
         main.addWidget(self.status)
@@ -137,10 +142,10 @@ class TrainingDataWidget(QtWidgets.QWidget):
         form.addRow("Dataset name:", self.import_name)
         form.addRow("Recording format:", self.import_format)
         layout.addLayout(form)
-        self.import_button = QtWidgets.QPushButton("Import into LISAI workspace…", page)
+        self.import_button = QtWidgets.QPushButton("Import and register reusable legacy dataset…", page)
         layout.addWidget(self.import_button)
         layout.addStretch(1)
-        self.pages.addTab(page, "Quick import")
+        self.pages.addTab(page, "Import reusable dataset (legacy)")
         self.import_button.clicked.connect(self.import_selected)
 
     @property

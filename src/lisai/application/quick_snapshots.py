@@ -300,6 +300,53 @@ def load_quick_training_snapshot(settings: Settings, name: str) -> QuickTraining
     )
 
 
+@dataclass(frozen=True)
+class QuickSnapshotSummary:
+    """Lightweight discovery metadata; not an integrity-verified snapshot.
+
+    Use ``load_quick_training_snapshot`` before training or restoration.
+    """
+    name: str
+    data_type: str
+    data_format: str
+    recording_count: int
+
+
+def list_quick_snapshot_summaries(settings: Settings) -> list[QuickSnapshotSummary]:
+    """List snapshot manifests without hashing entire microscopy recordings.
+
+    This is only for catalog display. Real use always calls the integrity-
+    checked loader. A malformed manifest is reported rather than trusted.
+    """
+    root = Paths(settings).training_datasets_root()
+    if not root.is_dir():
+        return []
+    results = []
+    for folder in sorted(root.iterdir(), key=lambda p: p.name.casefold()):
+        manifest = folder / _MANIFEST
+        if (not folder.is_dir() or folder.is_symlink() or folder.name.startswith('.')
+                or not manifest.exists()):
+            continue
+        if manifest.is_symlink() or not manifest.is_file():
+            raise ValueError(f"Unsafe quick snapshot manifest: {manifest}")
+        try:
+            body = yaml.safe_load(manifest.read_text(encoding='utf-8'))
+        except (OSError, yaml.YAMLError) as exc:
+            raise ValueError(f"Invalid quick snapshot manifest: {manifest}") from exc
+        if (not isinstance(body, dict) or body.get('schema_version') != _VERSION
+                or body.get('kind') != _KIND or body.get('name') != folder.name):
+            raise ValueError(f"Invalid quick snapshot manifest identity: {manifest}")
+        fmt = body.get('data_format')
+        if fmt not in {'single', 'timelapse'} or not isinstance(body.get('recordings'), list):
+            raise ValueError(f"Invalid quick snapshot format or recording index: {manifest}")
+        results.append(QuickSnapshotSummary(
+            _safe_component(folder.name, label='snapshot name'),
+            _safe_component(body.get('data_type'), label='data type'),
+            fmt, len(body['recordings']),
+        ))
+    return results
+
+
 def list_quick_training_snapshots(settings: Settings) -> list[QuickTrainingSnapshot]:
     """Discover valid local snapshots; fail visibly for damaged manifests/data.
 
@@ -320,6 +367,7 @@ def list_quick_training_snapshots(settings: Settings) -> list[QuickTrainingSnaps
 
 
 __all__ = [
-    "QuickTrainingSnapshot", "create_quick_training_snapshot",
+    "QuickTrainingSnapshot", "QuickSnapshotSummary", "list_quick_snapshot_summaries",
+    "create_quick_training_snapshot",
     "load_quick_training_snapshot", "list_quick_training_snapshots",
 ]
