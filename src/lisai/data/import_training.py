@@ -96,6 +96,52 @@ def _recording(source: RecordingInput, index: int, expected_ndim: int):
     return name, array, source_path
 
 
+def _validate_recordings(
+    inputs: Sequence[RecordingInput], data_format: str,
+) -> tuple[list[tuple[str, np.ndarray, Path | None]], int]:
+    """Shared input validation for registered imports and quick snapshots.
+
+    A TYX array is one recording, never one recording per frame.
+    """
+    if data_format not in {"single", "timelapse"}:
+        raise ValueError("data_format must be 'single' (YX) or 'timelapse' (TYX).")
+    if not inputs:
+        raise ValueError("At least one recording is required.")
+    records = [
+        _recording(source, index, 2 if data_format == "single" else 3)
+        for index, source in enumerate(inputs, start=1)
+    ]
+    folded = [filename.casefold() for filename, _, _ in records]
+    if len(set(folded)) != len(folded):
+        raise ValueError("Recording filenames collide; give each input a distinct filename.")
+    total_frames = sum(
+        1 if data_format == "single" else int(array.shape[0])
+        for _, array, _ in records
+    )
+    return records, total_frames
+
+
+def _write_recordings(
+    records: Sequence[tuple[str, np.ndarray, Path | None]],
+    destination_dir: Path,
+    *,
+    axes: str | None = None,
+) -> None:
+    """Copy recordings into an unpublished staging directory.
+
+    Existing registered imports preserve their historical TIFF behavior;
+    quick arrays carry explicit YX/TYX metadata for later inference.
+    """
+    destination_dir.mkdir(parents=True, exist_ok=False)
+    for filename, array, source_path in records:
+        destination = destination_dir / filename
+        if source_path is not None:
+            shutil.copy2(source_path, destination)
+        else:
+            kwargs = {"metadata": {"axes": axes}} if axes is not None else {}
+            tifffile.imwrite(destination, array, photometric="minisblack", **kwargs)
+
+
 def import_training_dataset(
     inputs: Sequence[RecordingInput],
     *,
@@ -111,10 +157,6 @@ def import_training_dataset(
     overwrites an existing dataset, and failed imports do not register it.
     """
     name = _safe_name(dataset_name, kind="dataset name")
-    if data_format not in {"single", "timelapse"}:
-        raise ValueError("data_format must be 'single' (YX) or 'timelapse' (TYX).")
-    if not inputs:
-        raise ValueError("At least one recording is required.")
     paths = Paths(settings)
     dataset_dir = paths.dataset_dir(dataset_name=name, usage="training")
     registry_path = paths.dataset_registry_path()
@@ -122,27 +164,14 @@ def import_training_dataset(
     if name in registry or dataset_dir.exists():
         raise FileExistsError(f"Dataset {name!r} is already registered or exists at {dataset_dir}.")
 
-    records = [_recording(source, index, 2 if data_format == "single" else 3)
-               for index, source in enumerate(inputs, start=1)]
-    folded = [item[0].casefold() for item in records]
-    if len(set(folded)) != len(folded):
-        raise ValueError("Recording filenames collide; give each input a distinct filename.")
-    total_frames = sum(1 if data_format == "single" else int(array.shape[0])
-                       for _, array, _ in records)
+    records, total_frames = _validate_recordings(inputs, data_format)
 
     # Only the staging directory is created before all source images validate.
     dataset_dir.parent.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=f".{name}.import-", dir=dataset_dir.parent))
     committed = False
     try:
-        raw = stage / "raw"
-        raw.mkdir()
-        for filename, array, source_path in records:
-            destination = raw / filename
-            if source_path is not None:
-                shutil.copy2(source_path, destination)
-            else:
-                tifffile.imwrite(destination, array, photometric="minisblack")
+        _write_recordings(records, stage / "raw")
 
         # Re-check immediately before publication, without overwriting data.
         registry = load_dataset_registry(registry_path)

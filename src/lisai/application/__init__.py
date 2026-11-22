@@ -32,6 +32,8 @@ from .training import (
     quick_hdn_training_command,
     quick_hdn_training_document,
 )
+from .quick_snapshots import (QuickTrainingSnapshot, create_quick_training_snapshot,
+                              load_quick_training_snapshot, list_quick_training_snapshots)
 from .workspace import create_workspace, validate_workspace
 from .noise_models import NoiseModelEntry, list_noise_model_entries
 from .jobs import TrainingLaunchRequest, JobSnapshot
@@ -41,6 +43,8 @@ from .inference_io import (InferenceProvenance, TiffInputInfo, load_inference_ti
 
 __all__ = [
     "create_workspace", "validate_workspace",
+    "QuickTrainingSnapshot", "create_quick_training_snapshot",
+    "load_quick_training_snapshot", "list_quick_training_snapshots",
     "find_new_completed_run", "get_installed_model_card", "get_installed_model_names",
     "list_hdn_noise_models", "list_reusable_training_datasets", "list_usable_training_runs",
     "list_user_training_configs", "managed_training_config_path", "save_training_yaml_text",
