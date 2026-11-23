@@ -490,7 +490,91 @@ def apply_prepared_dataset_change(
     document.replace_text(text)
 
 
+@dataclass(frozen=True)
+class PreparedTrainingSelection:
+    """Explicit, immutable selection of managed prepared inputs for one session.
+
+    A selection is a value, never a mutation of a reusable training YAML.
+    ``revision`` detects later changes to the registry, manifest or files.
+    """
+    dataset_name: str
+    data_type: str
+    input_key: str
+    target_key: str | None
+    data_subfolder: str
+    input: str
+    target: str | None
+    data_format: str
+    readiness: PreparedReadiness
+    warnings: tuple[str, ...]
+    revision: str
+
+    def training_fields(self) -> dict[str, dict[str, Any]]:
+        """Overlay for future effective training YAML (UX-5), not applied here."""
+        return {
+            "routing": {"data_subfolder": self.data_subfolder},
+            "data": {
+                "dataset_name": self.dataset_name,
+                "input": self.input,
+                "target": self.target,
+                "data_format": self.data_format,
+                "prep_before": True,
+                "already_split": True,
+                "paired": self.target_key is not None,
+            },
+        }
+
+
+def select_prepared_training_data(
+    settings: Settings, dataset_name: str, *,
+    data_type: str, input_key: str, target_key: str | None = None,
+) -> PreparedTrainingSelection:
+    """Validate an input/GT pair without a configuration document or writes."""
+    inp = _get_option(settings, dataset_name, data_type, input_key)
+    if inp.role != "inp" or not inp.ready_for_training:
+        raise ValueError(f"Input {input_key!r} is not ready: {'; '.join(inp.warnings)}")
+    target = None
+    if target_key is not None:
+        if target_key == input_key:
+            raise ValueError("Input and target must be different prepared outputs.")
+        target = _get_option(settings, dataset_name, data_type, target_key)
+        if target.role != "gt" or not target.ready_for_training:
+            raise ValueError(f"Target {target_key!r} is not ready: {'; '.join(target.warnings)}")
+        if target.preprocess_root != inp.preprocess_root or target.data_format != inp.data_format:
+            raise ValueError("Input and target must use the same preprocessing root and data format.")
+        _validate_pairing(inp, target)
+    paths = Paths(settings)
+    dataset_dir = paths.dataset_dir(dataset_name=dataset_name, usage="training").resolve()
+    relative = inp.preprocess_root.relative_to(dataset_dir).as_posix()
+    warnings = tuple(dict.fromkeys((*inp.warnings, *(target.warnings if target else ()))))
+    readiness = (PreparedReadiness.VERIFIED if inp.verified_manifest and
+                 (target is None or target.verified_manifest) else PreparedReadiness.READY_LEGACY)
+    return PreparedTrainingSelection(
+        dataset_name, data_type, input_key, target_key, relative,
+        inp.output_path, target.output_path if target else None,
+        inp.data_format, readiness, warnings,
+        _prepared_token(settings, dataset_name, data_type),
+    )
+
+
+def validate_prepared_training_selection(
+    selection: PreparedTrainingSelection, *, settings: Settings,
+) -> PreparedTrainingSelection:
+    """Reject stale or no-longer-ready selections before future submission."""
+    if selection.revision != _prepared_token(settings, selection.dataset_name, selection.data_type):
+        raise RuntimeError("Prepared dataset changed since selection; inspect and choose again.")
+    current = select_prepared_training_data(
+        settings, selection.dataset_name, data_type=selection.data_type,
+        input_key=selection.input_key, target_key=selection.target_key,
+    )
+    if current != selection:
+        raise RuntimeError("Prepared data selection changed; review it before training.")
+    return current
+
+
 __all__ = [
-    "PreparedInputOption", "PreparedReadiness", "PreparedDatasetChangePreview", "list_prepared_inputs",
+    "PreparedInputOption", "PreparedReadiness", "PreparedDatasetChangePreview",
+    "PreparedTrainingSelection", "list_prepared_inputs",
     "preview_prepared_dataset_change", "apply_prepared_dataset_change",
+    "select_prepared_training_data", "validate_prepared_training_selection",
 ]

@@ -66,12 +66,7 @@ class TrainingWorkspaceWidget(QtWidgets.QWidget):
         configuration = QtWidgets.QWidget(self.tabs)
         configuration_layout = QtWidgets.QVBoxLayout(configuration)
         self.editor = TrainingConfigEditorWidget(settings, configuration, embedded=True)
-        self.editor.dataset_selection_provider = lambda: (
-            self.data_page.preparation.dataset_name
-            if self.data_page.pages.currentWidget() is self.data_page.preparation
-            else self.data_page.selected_dataset_name
-        )
-        self.data_page.preparation.document_provider = lambda: self.editor.document
+        self.editor.dataset_selection_provider = lambda: self.data_page.selected_dataset_name
         configuration_layout.addWidget(self.editor, 1)
         self.tabs.addTab(configuration, "2 · Configuration")
 
@@ -90,7 +85,6 @@ class TrainingWorkspaceWidget(QtWidgets.QWidget):
         self.editor.draftCreated.connect(self._catalog_draft)
         self.editor.configSaved.connect(self._config_saved)
         self.editor.raw.textChanged.connect(self._document_changed)
-        self.data_page.documentUpdated.connect(self._dataset_applied)
         self.execution_page.validateRequested.connect(self.validate_for_launch)
         self.execution_page.startRequested.connect(self.start_training)
         self.execution_page.resetRequested.connect(self.clear_finished_session)
@@ -105,10 +99,6 @@ class TrainingWorkspaceWidget(QtWidgets.QWidget):
 
     def _catalog_draft(self, *_):
         self.tabs.setCurrentIndex(1)
-        self._document_changed()
-
-    def _dataset_applied(self):
-        self.editor.refresh_document_view()
         self._document_changed()
 
     def _config_saved(self, *_):

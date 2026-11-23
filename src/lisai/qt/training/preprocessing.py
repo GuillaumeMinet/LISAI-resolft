@@ -70,10 +70,11 @@ class DatasetPreparationWidget(QtWidgets.QWidget):
     catalogChanged = QtCore.Signal()
     busyChanged = QtCore.Signal(bool)
 
-    def __init__(self, settings, parent=None, *, document_provider=None):
+    def __init__(self, settings, parent=None, *, document_provider=None, management_only=False):
         super().__init__(parent)
         self.settings = settings
         self.document_provider = document_provider
+        self.management_only = bool(management_only)
         self._source_worker = None
         self._process_worker = None
         self._preview = None
@@ -81,8 +82,10 @@ class DatasetPreparationWidget(QtWidgets.QWidget):
         self._loading = False
         layout = QtWidgets.QVBoxLayout(self)
         layout.addWidget(QtWidgets.QLabel(
-            "Develop and Benchmark · Register sources, preprocess with a saved/reviewed "
-            "pipeline, then deliberately bind prepared data to the training YAML.", self))
+            ("Dataset management · Register source recordings or run an explicitly reviewed "
+             "preprocessing pipeline." if self.management_only else
+             "Develop and Benchmark · Register sources, preprocess with a saved/reviewed "
+             "pipeline, then deliberately bind prepared data to the training YAML."), self))
         dataset_row = QtWidgets.QHBoxLayout()
         self.dataset_combo = QtWidgets.QComboBox(self)
         self.dataset_combo.setEditable(True)
@@ -99,6 +102,9 @@ class DatasetPreparationWidget(QtWidgets.QWidget):
         self._build_sources()
         self._build_preprocess()
         self._build_prepared()
+        if self.management_only:
+            # Selection belongs to DatasetLibraryWidget; management never edits training YAML.
+            self.sections.removeTab(2)
         self.status = QtWidgets.QLabel("Select an existing dataset or register source recordings.", self)
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
@@ -498,7 +504,8 @@ class DatasetPreparationWidget(QtWidgets.QWidget):
         self.status.setText(f"Preprocessing completed: {result}")
         self.catalogChanged.emit()
         self.refresh_prepared()
-        self.sections.setCurrentIndex(2)
+        if not self.management_only:
+            self.sections.setCurrentIndex(2)
 
     def refresh_prepared(self):
         self.options_table.setRowCount(0)

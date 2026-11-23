@@ -136,9 +136,12 @@ def test_r4_b_catalog_draft_and_general_data_widget(qapp, tmp_path):
         settings=settings, dataset_name="mito", data_format="timelapse",
     )
     data = TrainingDataWidget(settings)
-    assert data.selected_dataset_name == "mito"
+    # Registered but unprepared recordings are not silently selected as a
+    # prepared benchmark input. The user must make that selection explicitly.
+    assert data.selected_dataset_name is None
+    assert data.library.dataset_name == "mito"
     editor = TrainingConfigEditorWidget(settings)
-    editor.dataset_selection_provider = lambda: data.selected_dataset_name
+    editor.dataset_selection_provider = lambda: "mito"
     creator = editor.source_creator
     source = "presets/denoising_hdn_unsup.yml"
     index = creator.source.findData(source)

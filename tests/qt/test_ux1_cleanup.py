@@ -43,6 +43,6 @@ def test_legacy_import_and_hdn_draft_are_absent(qapp, tmp_path):
     assert not hasattr(panel, "create_quick_hdn_draft")
     assert panel.data_page.pages.count() == 2
     assert [panel.data_page.pages.tabText(i) for i in range(2)] == [
-        "Existing datasets", "Benchmark preparation"]
+        "Choose dataset", "Dataset Library"]
     assert not hasattr(panel.data_page, "import_button")
     panel.close()

@@ -69,7 +69,8 @@ def test_two_workflows_share_session_and_preserve_state(app, settings):
     benchmark = main.training.benchmark
     assert main.tabs.count() == 2
     assert quick.session is benchmark.session is main.session
-    assert benchmark.data_page.preparation.document_provider() is benchmark.editor.document
+    assert benchmark.data_page.preparation.document_provider is None
+    assert benchmark.data_page.library.views.currentIndex() == 0
     benchmark.tabs.setCurrentIndex(1)
     quick.set_recordings([('cell_01.tif', np.ones((3, 72, 72), np.uint16)),
                           ('cell_02.tif', np.ones((3, 72, 72), np.uint16))])
