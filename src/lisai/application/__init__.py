@@ -44,7 +44,7 @@ from .preprocessing import (PreprocessPipelineOption, PreprocessConfigSource,
                             PreprocessingPreflight, list_preprocess_pipelines,
                             list_preprocess_config_sources, preview_preprocessing,
                             run_preprocessing)
-from .prepared_data import (PreparedInputOption, PreparedDatasetChangePreview,
+from .prepared_data import (PreparedInputOption, PreparedReadiness, PreparedDatasetChangePreview,
                             list_prepared_inputs, preview_prepared_dataset_change,
                             apply_prepared_dataset_change)
 from .workspace import create_workspace, validate_workspace
@@ -59,7 +59,7 @@ __all__ = [
     "PreprocessPipelineOption", "PreprocessConfigSource", "PreprocessingPreflight",
     "list_preprocess_pipelines", "list_preprocess_config_sources",
     "preview_preprocessing", "run_preprocessing",
-    "PreparedInputOption", "PreparedDatasetChangePreview", "list_prepared_inputs",
+    "PreparedInputOption", "PreparedReadiness", "PreparedDatasetChangePreview", "list_prepared_inputs",
     "preview_prepared_dataset_change", "apply_prepared_dataset_change",
     "create_workspace", "validate_workspace",
     "QuickTrainingRequest", "QuickTrainingPreflight", "RestorePlan", "RestoreResult",

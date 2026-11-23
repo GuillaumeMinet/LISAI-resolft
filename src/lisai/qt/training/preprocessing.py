@@ -517,10 +517,10 @@ class DatasetPreparationWidget(QtWidgets.QWidget):
             self.options_table.insertRow(row)
             labels = (f"{item.data_type} / {item.output_key}", item.role,
                       str(item.train_count), str(item.val_count), str(item.test_count),
-                      'Ready' if item.ready_for_training else 'Not ready')
+                      item.readiness.label)
             for col, label in enumerate(labels):
                 cell = QtWidgets.QTableWidgetItem(label)
-                cell.setToolTip('\n'.join(item.warnings) or 'Validated preprocessing output')
+                cell.setToolTip('\n'.join(item.warnings) or 'Modern preprocessing manifest verified')
                 self.options_table.setItem(row, col, cell)
             key = (item.data_type, item.output_key)
             if item.ready_for_training and item.role == 'inp':
@@ -535,7 +535,7 @@ class DatasetPreparationWidget(QtWidgets.QWidget):
         source = self.input_combo.currentData()
         target = self.target_combo.currentData()
         if source is None:
-            self.status.setText("No verified, training-ready input; preprocess first.")
+            self.status.setText("No training-ready input. Inspect readiness details (including legacy data) above.")
             return
         if target is not None and source[0] != target[0]:
             self.status.setText("Input and target must belong to the same data type and preprocessing run.")
