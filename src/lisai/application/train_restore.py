@@ -287,10 +287,14 @@ def preview_quick_training(
     )
 
 
-def commit_quick_training(
+def validate_quick_training_preflight(
     preflight: QuickTrainingPreflight, *, settings: Settings,
-) -> SavedTrainingPlan:
-    """Commit a reviewed preview exactly once; never overwrite source or generated YAML."""
+) -> str:
+    """Revalidate a reviewed quick setup and return its frozen YAML content.
+
+    Used by both the legacy WF-2 generated-config API and the shared UX-3
+    submission path; it must not create files or launch a process.
+    """
     if not isinstance(preflight, QuickTrainingPreflight):
         raise TypeError("preflight must be a QuickTrainingPreflight.")
     if (preflight.workspace_root != Path(settings.WORKSPACE_ROOT).resolve()
@@ -305,13 +309,22 @@ def commit_quick_training(
     target = managed_training_config_path(settings, preflight.effective_config_path)
     if not target.relative_to(Path(settings.TRAINING_CONFIG_DIR).resolve()).parts[:1] == (_GENERATED,):
         raise ValueError("Generated configuration must be stored in the reserved _quick namespace.")
-    from .config_editor import save_training_yaml_text
-
-    # Revalidate before saving, including the normalized runner input schema.
+    # Revalidate before publishing, including the normalized runner input schema.
     payload = yaml.safe_dump(preflight.effective_config, sort_keys=False, allow_unicode=True)
     if hashlib.sha256(payload.encode("utf-8")).hexdigest() != preflight.effective_revision:
         raise RuntimeError("Effective config was modified since preview; preview again.")
     validate_training_yaml_text(payload, settings)
+    return payload
+
+
+def commit_quick_training(
+    preflight: QuickTrainingPreflight, *, settings: Settings,
+) -> SavedTrainingPlan:
+    """Compatibility API: write an old-style _quick config for explicit callers."""
+    from .config_editor import save_training_yaml_text
+
+    payload = validate_quick_training_preflight(preflight, settings=settings)
+    target = managed_training_config_path(settings, preflight.effective_config_path)
     save_training_yaml_text(payload, target, settings=settings, overwrite=False)
     return plan_for_training_config(target, settings=settings)
 

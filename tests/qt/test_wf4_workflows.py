@@ -104,6 +104,7 @@ def test_quick_preflight_and_config_commit(app, settings, monkeypatch):
     quick.start_training()
     assert len(calls) == 1
     assert calls[0]['plan'].config_path.is_file()
+    assert calls[0]['plan'].config_path.parent.name == 'submitted_configs'
     assert calls[0]['plan'].dataset_name.startswith('quick_')
     assert len(list_user_training_configs(settings)) == 1
     quick.close()

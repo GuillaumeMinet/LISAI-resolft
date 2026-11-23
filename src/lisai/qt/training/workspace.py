@@ -13,7 +13,10 @@ from pathlib import Path
 from qtpy import QtCore, QtWidgets
 
 from lisai.application import (
-    list_usable_training_runs, plan_for_training_config, training_command,
+    list_usable_training_runs, training_command,
+    compose_training_setup, revalidate_training_setup,
+    prepare_training_submission, validate_training_submission,
+    save_training_yaml_text, managed_training_config_path,
 )
 from lisai.qt.config_editor import TrainingConfigEditorWidget
 from lisai.qt.noise_models_panel import NoiseModelsPanel
@@ -36,6 +39,7 @@ class TrainingWorkspaceWidget(QtWidgets.QWidget):
         self.session = session or get_training_session()
         self.on_completed = on_completed
         self._validated_plan = None
+        self._validated_preview = None
         self._validated_revision = None
         self._last_document_key = None
         self._return_tab = 1
@@ -67,6 +71,7 @@ class TrainingWorkspaceWidget(QtWidgets.QWidget):
         configuration_layout = QtWidgets.QVBoxLayout(configuration)
         self.editor = TrainingConfigEditorWidget(settings, configuration, embedded=True)
         self.editor.dataset_selection_provider = lambda: self.data_page.selected_dataset_name
+        self.editor.session_validator = self.validate_for_launch
         configuration_layout.addWidget(self.editor, 1)
         self.tabs.addTab(configuration, "2 · Configuration")
 
@@ -85,9 +90,11 @@ class TrainingWorkspaceWidget(QtWidgets.QWidget):
         self.editor.draftCreated.connect(self._catalog_draft)
         self.editor.configSaved.connect(self._config_saved)
         self.editor.raw.textChanged.connect(self._document_changed)
+        self.data_page.selectionChanged.connect(self._selection_changed)
         self.execution_page.validateRequested.connect(self.validate_for_launch)
         self.execution_page.startRequested.connect(self.start_training)
         self.execution_page.resetRequested.connect(self.clear_finished_session)
+        self.execution_page.saveSetupRequested.connect(self.save_setup_as)
         self.session.changed.connect(self._session_changed)
         self.tabs.currentChanged.connect(self._tab_changed)
         self._document_changed()
@@ -105,18 +112,28 @@ class TrainingWorkspaceWidget(QtWidgets.QWidget):
         self.data_page.set_document(self.editor.document)
         self._document_changed()
 
+    def _selection_changed(self, *_):
+        self._validated_plan = None
+        self._validated_preview = None
+        self._validated_revision = None
+        self.execution_page.set_setup_preview(None)
+        self._document_changed()
+
     def _document_changed(self, *_):
         document = self.editor.document
         key = (id(document), document.yaml_text, document.save_path, document.saved_revision)
         if key != self._last_document_key:
             self._validated_plan = None
+            self._validated_preview = None
             self._validated_revision = None
+            self.execution_page.set_setup_preview(None)
             self._last_document_key = key
         try:
             name = document.read_field(("experiment", "exp_name"))
             mode = document.read_field(("experiment", "mode")) or "train"
             task = document.read_field(("experiment", "task", "name"))
-            dataset = document.read_field(("data", "dataset_name"))
+            dataset = (self.data_page.selection.dataset_name if self.data_page.selection is not None
+                       else document.read_field(("data", "dataset_name")))
         except (ValueError, TypeError):
             name = mode = task = dataset = "(invalid YAML)"
         self.execution_page.set_document_summary(
@@ -137,10 +154,10 @@ class TrainingWorkspaceWidget(QtWidgets.QWidget):
     def _sync(self):
         active = self.session.is_active()
         other = self._session_is_other_workspace()
-        self.execution_page.validate_button.setEnabled(not active and self.editor.current_path is not None
-                                                      and not self.editor.has_unsaved_changes)
-        self.execution_page.start_button.setEnabled(not active and self._validated_plan is not None
-                                                   and not self.editor.has_unsaved_changes)
+        has_config = bool(self.editor.document.yaml_text.strip())
+        self.execution_page.validate_button.setEnabled(not active and has_config)
+        self.execution_page.start_button.setEnabled(not active and self._validated_preview is not None)
+        self.execution_page.save_setup_button.setEnabled(not active and has_config)
         self.execution_page.reset_button.setEnabled(self.session.has_started and not active)
         self.editor.setEnabled(not active)
         self.data_page.setEnabled(not active)
@@ -150,49 +167,62 @@ class TrainingWorkspaceWidget(QtWidgets.QWidget):
                 "Open the original training window to monitor it."
             )
 
+    def _check_source_revision(self):
+        """Refuse silently using a stale file-backed base config."""
+        document = self.editor.document
+        if document.save_path is not None:
+            if not document.save_path.is_file():
+                raise FileNotFoundError("The base training YAML disappeared. Reload or Save As.")
+            if hashlib.sha256(document.save_path.read_bytes()).hexdigest() != document.saved_revision:
+                raise RuntimeError("The base YAML changed on disk. Reload or Save As before launching.")
+
+    def _compose_current(self):
+        self._check_source_revision()
+        return compose_training_setup(
+            settings=self.settings, config_text=self.editor.document.yaml_text,
+            selection=self.data_page.selection,
+        )
+
     def validate_for_launch(self):
         self._validated_plan = None
+        self._validated_preview = None
         self._validated_revision = None
+        self.execution_page.set_setup_preview(None)
         try:
             if self.session.is_active():
                 raise RuntimeError("A local LISAI training process is already active.")
-            if self.editor.current_path is None or self.editor.has_unsaved_changes:
-                raise ValueError("Save the current configuration (or Save As) before training.")
-            document = self.editor.document
-            document.validate_for_training(self.settings)
-            path = self.editor.current_path
-            if hashlib.sha256(path.read_bytes()).hexdigest() != document.saved_revision:
-                raise RuntimeError("The training YAML changed on disk. Reload or Save As before launching.")
-            plan = plan_for_training_config(path, settings=self.settings)
-            self._validated_plan = plan
-            self._validated_revision = document.saved_revision
-            suffix = ("Existing run: " + str(plan.run_dir)
-                      if plan.mode == "continue_training" else
-                      "A new numbered run directory will be allocated when training begins.")
+            preview = self._compose_current()
+            self._validated_preview = preview
+            self._validated_plan = preview.plan
+            self._validated_revision = preview.base_revision
+            self.execution_page.set_setup_preview(preview)
+            suffix = ("Existing run: " + str(preview.plan.run_dir)
+                      if preview.plan.mode == "continue_training" else
+                      "A new numbered run will be allocated when training begins.")
             self.execution_page.message.setText(
-                f"Validated {plan.mode} · {plan.dataset_name} · {plan.experiment_name}. {suffix}"
+                f"Ready: {preview.plan.mode} · {preview.plan.dataset_name} · "
+                f"{preview.plan.experiment_name}. {suffix} Start requires no YAML Save."
             )
         except Exception as exc:
             self.execution_page.message.setText(f"Cannot launch: {type(exc).__name__}: {exc}")
+        self.editor.status.setText(self.execution_page.message.text())
         self._sync()
+        return self._validated_preview is not None
 
     def start_training(self):
-        plan = self._validated_plan
-        if plan is None or self.session.is_active():
+        preview = self._validated_preview
+        if preview is None or self.session.is_active():
             return
         try:
-            if (self.editor.has_unsaved_changes or self.editor.current_path != plan.config_path or
-                    self._validated_revision != self.editor.document.saved_revision or
-                    hashlib.sha256(plan.config_path.read_bytes()).hexdigest() != self._validated_revision):
-                raise ValueError("Configuration changed since validation. Validate again.")
-            # Revalidate immediately before spawning, including mode/origin paths.
-            latest = plan_for_training_config(plan.config_path, settings=self.settings)
-            if (latest.mode, latest.dataset_name, latest.experiment_name) != (
-                    plan.mode, plan.dataset_name, plan.experiment_name):
-                raise ValueError("Training configuration changed. Validate again.")
-            if latest.mode in {"continue_training", "retrain"}:
-                prompt = (f"Continue training in {latest.run_dir}?" if latest.mode == "continue_training"
-                          else "Retrain from the origin run configured in this YAML? A new run will be created.")
+            self._check_source_revision()
+            latest = revalidate_training_setup(
+                preview, settings=self.settings,
+                config_text=self.editor.document.yaml_text,
+                selection=self.data_page.selection,
+            )
+            if latest.plan.mode in {"continue_training", "retrain"}:
+                prompt = (f"Continue training in {latest.plan.run_dir}?" if latest.plan.mode == "continue_training"
+                          else "Retrain from the origin run in this setup? A new run will be created.")
                 if QtWidgets.QMessageBox.question(
                         self, "Confirm training mode", prompt,
                         QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
@@ -201,19 +231,66 @@ class TrainingWorkspaceWidget(QtWidgets.QWidget):
             for dependency in ("torch", "h5py", "tensorboard"):
                 if importlib.util.find_spec(dependency) is None:
                     raise RuntimeError(f"Training needs {dependency!r}; install LISAI [full].")
-            command = training_command(self.settings, latest)
+            # One frozen submission for both immediate runs and future queue jobs.
+            submission = prepare_training_submission(
+                settings=self.settings, config_text=latest.yaml_text,
+                source_config=self.editor.current_path,
+            )
+            plan = validate_training_submission(submission, settings=self.settings)
+            command = training_command(self.settings, plan)
             old_ids = {run["run_id"] for run in list_usable_training_runs(self.settings)}
             self._validated_plan = None
+            self._validated_preview = None
             self._validated_revision = None
+            self.execution_page.set_setup_preview(None)
             self.session.start(
-                settings=self.settings, plan=latest, command=command,
-                run_ids_before=old_ids, run_dir=latest.run_dir,
+                settings=self.settings, plan=plan, command=command,
+                run_ids_before=old_ids, run_dir=plan.run_dir,
                 on_completed=self.on_completed,
             )
             self.tabs.setCurrentIndex(2)
-            self.execution_page.message.setText("Training submitted to local Python process.")
+            self.execution_page.message.setText(
+                f"Training submitted as {submission.submission_id}; "
+                "the source configuration is unchanged."
+            )
         except Exception as exc:
             self.execution_page.message.setText(f"Cannot start training: {type(exc).__name__}: {exc}")
+        self._sync()
+
+    def save_setup_as(self):
+        """Optional, explicit persistence of the composed setup, not the base YAML."""
+        if self.session.is_active():
+            return
+        try:
+            preview = self._compose_current()
+            proposal = f"{preview.plan.experiment_name}_setup.yml"
+            value, ok = QtWidgets.QInputDialog.getText(
+                self, "Save this training setup", "New path relative to configs/training:",
+                text=proposal,
+            )
+            if not ok or not value.strip():
+                return
+            from lisai.config.io.schema_hints import schema_header
+
+            destination = managed_training_config_path(self.settings, value.strip())
+            effective = preview.yaml_text
+            lines = effective.splitlines(keepends=True)
+            if lines and lines[0].startswith("# yaml-language-server: $schema="):
+                header = schema_header(destination, self.settings.CONFIGS_ROOT / "schema",
+                                       "experiment.schema.json")
+                if header:
+                    lines[0] = header + "\n"
+                    effective = "".join(lines)
+            target = save_training_yaml_text(
+                effective, destination, settings=self.settings,
+                overwrite=False, validation="trainable",
+            )
+            self.editor.refresh()
+            self.execution_page.message.setText(
+                f"Saved reusable training setup to {target}. The base config remains unchanged."
+            )
+        except Exception as exc:
+            self.execution_page.message.setText(f"Cannot save setup: {type(exc).__name__}: {exc}")
         self._sync()
 
     def _session_changed(self):
@@ -222,16 +299,14 @@ class TrainingWorkspaceWidget(QtWidgets.QWidget):
             same = _settings_identity(self.session.workspace) == _settings_identity(self.settings)
             if same:
                 self.execution_page.message.setText(self.session.status_text)
-                if self.session.is_active():
-                    self.tabs.setCurrentIndex(2)
         self._sync()
 
     def clear_finished_session(self):
         if self.session.is_active():
             return
         self.session.reset_for_new_training()
-        self._document_changed()  # Retain current YAML; it is reusable.
-        self.execution_page.message.setText("Session cleared. The selected YAML is unchanged and reusable.")
+        self._document_changed()  # Retain working YAML and selected dataset.
+        self.execution_page.message.setText("Session cleared. Working parameters and data selection are retained.")
 
     def open_noise_models(self):
         self._return_tab = self.tabs.currentIndex()
@@ -250,7 +325,7 @@ class TrainingWorkspaceWidget(QtWidgets.QWidget):
             self.editor.refresh_document_view()
             self.tabs.setCurrentIndex(1)
             self.stack.setCurrentWidget(self.tabs)
-            self.editor.status.setText(f"Selected noise model {name!r}. Validate and save the configuration.")
+            self.editor.status.setText(f"Selected noise model {name!r}. Validate and preview before training.")
         except Exception as exc:
             QtWidgets.QMessageBox.warning(self, "Cannot select noise model", str(exc))
 

@@ -187,10 +187,11 @@ class TrainingConfigEditorWidget(QtWidgets.QWidget):
         self.on_saved = on_saved
         self.document = TrainingConfigDocument.from_text("")
         self.dataset_selection_provider = None
+        self.session_validator = None  # optional host-owned effective-setup validation
         layout = QtWidgets.QVBoxLayout(self)
         layout.addWidget(QtWidgets.QLabel(
             "Edit scientific parameters first, or use Raw YAML for full control. "
-            "Packaged presets are read-only; Save As creates a user configuration."
+            "Packaged presets are read-only; saving a reusable YAML is optional."
         ))
         self.source_creator = TrainingConfigSourceWidget(
             settings, self, dataset_provider=lambda: (
@@ -216,9 +217,9 @@ class TrainingConfigEditorWidget(QtWidgets.QWidget):
         refresh = QtWidgets.QPushButton("Refresh")
         open_button = QtWidgets.QPushButton("Open")
         self.reload_button = QtWidgets.QPushButton("Reload guided fields")
-        validate = QtWidgets.QPushButton("Validate")
-        save = QtWidgets.QPushButton("Save…")
-        save_as = QtWidgets.QPushButton("Save As…")
+        validate = QtWidgets.QPushButton("Validate current setup" if embedded else "Validate")
+        save = QtWidgets.QPushButton("Save base YAML…")
+        save_as = QtWidgets.QPushButton("Save base as…")
         close = QtWidgets.QPushButton("Close")
         close.setVisible(not embedded)
         for button in (refresh, open_button, self.reload_button, validate, save, save_as, close):
@@ -298,7 +299,7 @@ class TrainingConfigEditorWidget(QtWidgets.QWidget):
 
     def _catalog_draft(self, document, warnings):
         if self.set_document(document):
-            message = f"New unsaved {document.source_kind} draft. Save As before training."
+            message = f"New unsaved {document.source_kind} draft. Validate and preview before training."
             if warnings:
                 message += " " + " ".join(warnings)
             self.status.setText(message)
@@ -343,12 +344,16 @@ class TrainingConfigEditorWidget(QtWidgets.QWidget):
         try:
             self.document.update_field(tuple(path), value)
             self.raw.setPlainText(self.document.yaml_text)
-            self.status.setText(f"Edited {'.'.join(path)} — validate and save to apply.")
+            self.status.setText(f"Edited {'.'.join(path)} — validate and preview before training.")
         except Exception as error:
             self.status.setText(f"Guided edit failed: {error}. Use Raw YAML instead.")
             self.reload_guided()
 
     def validate(self) -> bool:
+        if self.session_validator is not None:
+            # In an embedded Training workspace the selected dataset may differ
+            # from the base YAML. Validate the composed setup, not the base.
+            return bool(self.session_validator())
         try:
             resolved = self.document.validate_for_training(self.settings)
             self.status.setText(f"Trainable {resolved.experiment.mode} configuration: "

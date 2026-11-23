@@ -1,8 +1,4 @@
-"""Session-owned dataset selection and reusable Dataset Library entry point.
-
-Selection does not edit a training YAML or create a registry entry. UX-5 will
-combine this explicit data selection with a base config at launch time.
-"""
+"""Session-owned data selection, independent of reusable training YAML."""
 from __future__ import annotations
 
 from qtpy import QtCore, QtWidgets
@@ -69,8 +65,8 @@ class TrainingDataWidget(QtWidgets.QWidget):
             return
         self.pages.setCurrentWidget(self.selector)
         self.status.setText(
-            "Prepared dataset selected. The current saved-YAML training launcher "
-            "will use the YAML dataset until the UX-5 session launch is available."
+            "Prepared dataset selected for this session. Validate and preview in Training; "
+            "the base YAML remains unchanged."
         )
 
     def _selection_changed(self, selection):

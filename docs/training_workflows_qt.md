@@ -39,11 +39,12 @@ full training dependencies and a correctly configured compute backend.
    rewritten. Snapshot creation is a durable operation, even if subsequent
    training preflight fails; an error explicitly reports retained snapshots.
 5. Review the train/validation/test file counts and changes, then click
-   **Start training**. A generated YAML is written to the `_quick` config
-   namespace; a normal `TrainingSession` launches LISAI's existing runner.
-   The panel provides logging and Stop, and the same process remains active
-   when changing tabs. Scientific run metadata and split manifests retain the
-   config and snapshot provenance.
+   **Start training**. The reviewed YAML is revalidated and frozen by the shared
+   submission service under `.lisai/queue/submitted_configs`; a normal
+   `TrainingSession` launches LISAI's existing runner. It creates **no queue
+   job** and does not modify the reusable source YAML. The former `_quick`
+   generated configs and `commit_quick_training()` remain readable/usable for
+   existing runs. Logging, Stop and run provenance are unchanged.
 6. With **Restore selected recordings after training** checked, a completed,
    checkpoint-bearing run initiates restoration in a background Qt worker.
    Successful outputs and per-file failures are retained under the run folder;
@@ -64,49 +65,46 @@ validation by themselves.
 
 ## Develop and Benchmark
 
-Choose **Training → Develop and Benchmark**. The reusable R4
-`TrainingWorkspaceWidget` remains intact, with **Data / Configuration /
-Training**, full Raw YAML, and **Tools → Noise Models**.
+Choose **Training → Develop and Benchmark**. The reusable
+`TrainingWorkspaceWidget` has three stages:
 
-Inside **Data → Benchmark preparation**:
+1. **Data / Dataset Library:** browse existing registered datasets, inspect
+   `Verified` and `Ready — legacy` prepared outputs, choose an input and optional
+   matching GT. This selection remains independent of the reusable YAML.
+   The separate **Create / import / prepare** page registers sources and
+   performs preprocessing when explicitly requested; older valid prepared
+   data requires no migration.
+2. **Configuration:** open a reusable YAML, packaged preset/example, or a new
+   draft; adjust parameters in the scrollable guided editor or Raw YAML view.
+   Scientific edits remain in memory. Selecting a configuration never replaces
+   the dataset selection. The base YAML has independent explicit Save/Save As
+   controls, but these are **not required** for training.
+3. **Training:** **Validate and preview** composes a private effective YAML with
+   the chosen data, routing, GT and scientific edits. It shows the resolved
+   dataset, mode, experiment, effective data overrides and relevant warnings.
+   **Start training** revalidates the draft/selection and freezes a unique YAML
+   submission under `.lisai/queue/submitted_configs`, then launches the normal
+   subprocess; it never enqueues a job or overwrites the base YAML. Optional
+   **Save setup as…** creates a separately named reusable effective YAML.
 
-1. Enter/select a registered dataset name, data type (normally `recon`) and
-   input format. **Register source** copies TIFFs into the workspace and
-   registers them, or registers an already populated dump folder. Registration
-   does **not** imply that data have been preprocessed.
-2. Choose an existing or packaged preprocessing YAML, load a modifiable draft,
-   choose a split mode and edit the YAML for pipeline-specific parameters,
-   manual assignments or split-manifest reuse. Use **Validate and preview**.
-   The preview names the selected pipeline, source count, split mode, output
-   destination and stream roles. The preprocessing YAML can optionally be
-   saved to the user's writable config directory under a new filename.
-3. **Run preprocessing** in a worker. Overwriting existing preprocess outputs
-   requires explicitly typing the **exact full output directory**. WF-3 still
-   rechecks preflight revisions and uses the regular `PreprocessRun` executor.
-4. **Inspect prepared outputs** to view each declared stream and split counts.
-   Unverified, partial or missing train/validation outputs are marked *Not
-   ready* and cannot be selected as training inputs. Select a ready input and
-   optional paired target; **Preview and apply to current training YAML** shows
-   exact field changes and requires confirmation.
-5. In **Configuration**, inspect the updated authoritative
-   `TrainingConfigDocument` (guided or Raw YAML), then validate/save it.
-   In **Training**, launch via the existing shared TrainingSession and monitor.
-
-The old `raw/` quick import is retained for compatibility but explicitly
-labeled **Import reusable dataset (legacy)**. It still registers its dataset,
-and is not used by the new Train and Restore workflow.
+As before, all three stages share one `TrainingSession`, with progress/logging,
+Stop, and Tools → Noise Models. Unprepared and ready legacy datasets remain
+supported through their existing backend interfaces. The existing training
+engine and `config_train.yml` run artifact are unchanged.
 
 ## Reusable boundaries
 
 | Module | Owned functionality |
 | --- | --- |
 | `lisai.application.quick_snapshots` | Unregistered quick snapshots; fast catalog summaries; integrity-checked opens |
-| `lisai.application.train_restore` | Preview, commit, completed-run/provenance validation, restore |
+| `lisai.application.train_restore` | Preview, legacy commit, quick-preflight revalidation, restore |
 | `lisai.application.dataset_sources` | Registered benchmark sources |
 | `lisai.application.preprocessing` | Existing pipeline preflight/execution wrapper |
-| `lisai.application.prepared_data` | Verified output selection and document edits |
+| `lisai.application.prepared_data` | Verified/legacy-ready output selection |
+| `lisai.application.training_setup` | In-memory effective YAML composition, mode preflight, stale selection guards |
+| `lisai.application.submissions` | Frozen, queue-compatible training submission snapshots |
 | `lisai.qt.training.quick_workflow.TrainAndRestoreWidget` | Reusable quick controls, shared session, async preview/restore |
-| `lisai.qt.training.preprocessing.DatasetPreparationWidget` | Reusable preparation/selection controls, async import/preprocess |
+| `lisai.qt.training.preprocessing.DatasetPreparationWidget` | Reusable dataset management, async import/preprocess |
 | `lisai.app.training_page.StandaloneTrainingPage` | File dialogs, workflow composition, advanced-config navigation |
 | `lisai.app.main_window.LisaiMainWindow` | Workspace ownership, top tabs and opening saved comparisons |
 

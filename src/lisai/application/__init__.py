@@ -24,6 +24,7 @@ from .configs import (list_config_sources, open_existing_document, create_docume
 from .datasets import (TrainingRecording, TrainingDatasetEntry, DatasetChangePreview,
                        list_training_datasets, training_recording_sources,
                        preview_dataset_change, apply_dataset_change)
+from .training_setup import (EffectiveTrainingSetup, compose_training_setup, revalidate_training_setup)
 from .submissions import (TrainingSubmission, prepare_training_submission,
                           validate_training_submission, load_training_submission)
 from .training import (
@@ -38,7 +39,7 @@ from .quick_snapshots import (QuickTrainingSnapshot, QuickSnapshotSummary, list_
                               create_quick_training_snapshot,
                               load_quick_training_snapshot, list_quick_training_snapshots)
 from .train_restore import (QuickTrainingRequest, QuickTrainingPreflight, RestorePlan, RestoreResult,
-                            preview_quick_training, commit_quick_training,
+                            preview_quick_training, commit_quick_training, validate_quick_training_preflight,
                             plan_restore_from_run, restore_quick_training)
 from .dataset_sources import (RegisteredSource, register_training_dataset_source,
                               list_registered_sources)
@@ -59,6 +60,7 @@ from .inference_io import (InferenceProvenance, TiffInputInfo, load_inference_ti
                            save_prediction_tiff)
 
 __all__ = [
+    "EffectiveTrainingSetup", "compose_training_setup", "revalidate_training_setup",
     "TrainingSubmission", "prepare_training_submission", "validate_training_submission", "load_training_submission",
     "RegisteredSource", "register_training_dataset_source", "list_registered_sources",
     "PreprocessPipelineOption", "PreprocessConfigSource", "PreprocessingPreflight",
@@ -69,7 +71,7 @@ __all__ = [
     "preview_prepared_dataset_change", "apply_prepared_dataset_change",
     "create_workspace", "validate_workspace",
     "QuickTrainingRequest", "QuickTrainingPreflight", "RestorePlan", "RestoreResult",
-    "preview_quick_training", "commit_quick_training", "plan_restore_from_run",
+    "preview_quick_training", "commit_quick_training", "validate_quick_training_preflight", "plan_restore_from_run",
     "restore_quick_training",
     "QuickTrainingSnapshot", "QuickSnapshotSummary", "list_quick_snapshot_summaries",
     "create_quick_training_snapshot",

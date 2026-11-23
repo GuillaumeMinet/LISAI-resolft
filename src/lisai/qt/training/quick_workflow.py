@@ -11,9 +11,10 @@ from pathlib import Path
 from qtpy import QtCore, QtWidgets
 
 from lisai.application import (
-    QuickTrainingRequest, commit_quick_training, create_quick_training_snapshot,
+    QuickTrainingRequest, validate_quick_training_preflight, create_quick_training_snapshot,
     list_quick_snapshot_summaries, list_usable_training_runs, list_user_training_configs,
     load_quick_training_snapshot, plan_restore_from_run, preview_quick_training,
+    prepare_training_submission, validate_training_submission,
     restore_quick_training, training_command,
 )
 from lisai.qt.training_session import get_training_session
@@ -399,7 +400,7 @@ class TrainAndRestoreWidget(QtWidgets.QWidget):
             f"Source: {preview.request.source_config}\nSnapshot: {snapshot.name} "
             f"({len(snapshot.recording_paths)} files; {snapshot.data_type}; unprepared)\n"
             f"Split: {counts}\n"
-            f"Generated YAML: {preview.effective_config_path}\n"
+            "Submitted YAML: frozen internally when training starts\n"
             f"Changes:\n{changes or '  No data changes'}\n"
             + "\n".join(preview.warnings)
         )
@@ -427,13 +428,20 @@ class TrainAndRestoreWidget(QtWidgets.QWidget):
             return
         if QtWidgets.QMessageBox.question(
             self, "Start quick training?",
-            f"Use snapshot {preview.request.snapshot_name!r} and save a generated run config?\n"
+            f"Train using snapshot {preview.request.snapshot_name!r}?\n"
+            "LISAI will freeze the reviewed YAML as a submission snapshot. "
             "The original training YAML remains unchanged.",
             QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.No,
         ) != QtWidgets.QMessageBox.Yes:
             return
         try:
-            plan = commit_quick_training(preview, settings=self.settings)
+            # The snapshot and source YAML must still match the reviewed preflight.
+            effective_yaml = validate_quick_training_preflight(preview, settings=self.settings)
+            submission = prepare_training_submission(
+                settings=self.settings, config_text=effective_yaml,
+                source_config=preview.request.source_config,
+            )
+            plan = validate_training_submission(submission, settings=self.settings)
             command = training_command(self.settings, plan)
             run_ids = {entry['run_id'] for entry in list_usable_training_runs(self.settings)}
             self._auto_restore = preview.request.restore_after_training
@@ -445,7 +453,10 @@ class TrainAndRestoreWidget(QtWidgets.QWidget):
                 on_completed=self._training_completed,
             )
             self._preview = None
-            self.status.setText("Training started. The generated config and snapshot are retained.")
+            self.status.setText(
+                f"Training submitted as {submission.submission_id}. "
+                "The quick snapshot and frozen configuration are retained."
+            )
         except Exception as exc:
             self.status.setText(f"Cannot start quick training: {type(exc).__name__}: {exc}")
         self._sync()

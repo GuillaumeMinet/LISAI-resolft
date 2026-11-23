@@ -1,4 +1,4 @@
-# UX-3 — Shared training submission snapshots
+# UX-3 / UX-5 — Shared training submission snapshots
 
 A **submission** freezes a validated training YAML; it is **not** a queue job.
 The public application service supports unsaved YAML text and saved YAML files:
@@ -12,7 +12,7 @@ submission = prepare_training_submission(
     source_config=original_yaml_path,  # optional provenance
 )
 plan = validate_training_submission(submission, settings=settings)
-# UX-5 will pass this plan to the current TrainingSession/QProcess.
+# UX-5 passes this plan to the existing TrainingSession/QProcess.
 ```
 
 The snapshot is retained under the active runner queue root, normally
@@ -32,3 +32,14 @@ execution. Immediate submissions are retained; queue cleanup continues to own
 only snapshots attached to its queue jobs.
 
 No training-engine or `TrainingConfig` model changes are introduced.
+
+## Immediate training in UX-5
+
+The standalone Training workspace and Train and Restore now call
+`prepare_training_submission(config_text=...)` after composing a validated
+working setup. The returned `config_path` is used with the existing
+`training_command()` and Qt `TrainingSession`. This *does not* create a
+`QueueJob`; a future queue adapter can reference the same frozen file.
+The older WF-2 `commit_quick_training()` API remains for compatibility with
+previously generated `_quick` configs, but new Qt quick launches use the
+shared snapshot store.

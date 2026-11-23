@@ -36,10 +36,11 @@ The immutable selection stores the verified representation, a registry/file
 inventory revision token, and the exact routing/data fields required by the
 training backend. It accepts **Verified** and **Ready — legacy** outputs;
 Incomplete inputs are rejected. Paired streams must have matching filenames
-in each split. The selection is revalidated before launch (UX-5), including
-when the dataset has changed since it was selected.
+in each split. The selection is revalidated during preview and immediately before launch (UX-5),
+including when the dataset has changed since it was selected.
 
-**Intentional boundary:** UX-4 does not combine dataset selection with the
-training YAML or launch a job. That is UX-5, when saved YAML becomes optional.
-Until UX-5, the legacy saved-config launch path remains unchanged. The selection
-is visible and preserved as session state but does not override that path.
+**UX-5 integration:** Dataset selection remains independent of the editor.
+When the user previews or starts training, `compose_training_setup()` overlays
+this validated selection into a *private effective YAML*. It is frozen through
+`prepare_training_submission()` only when Start is pressed; neither browsing nor
+selecting data changes the reusable training YAML.
