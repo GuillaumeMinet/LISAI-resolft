@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Mapping
 
 from lisai.infra.paths import Paths
+from lisai.infra.training_snapshots import default_training_queue_root
 
 from .schema import JOB_STATUSES, JobStatus, QueueJob
 
@@ -27,10 +28,8 @@ class InvalidQueueJob:
 
 
 def default_queue_root(*, paths: Paths) -> Path:
-    env_override = os.environ.get("LISAI_QUEUE_ROOT")
-    if env_override:
-        return Path(env_override).expanduser().resolve()
-    return (paths.workspace_root() / ".lisai" / "queue").resolve()
+    """Runner's public queue root, shared with application submissions."""
+    return default_training_queue_root(paths=paths)
 
 
 def queue_state_dir(status: JobStatus, *, queue_root: str | Path | None = None) -> Path:

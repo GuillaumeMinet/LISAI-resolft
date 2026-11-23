@@ -51,17 +51,16 @@ quick_hdn_training_command = training_command
 
 
 def plan_for_training_config(config_path: str | Path, *, settings) -> SavedTrainingPlan:
-    """Preflight any supported saved training YAML for the regular LISAI runner.
-
-    Unlike Quick HDN preparation, this path does not assume unsupervised LVAE,
-    unprepared data, a noise model, or file-level splitting. The resolved
-    training engine remains authoritative for model/dataset compatibility.
-    Refuse destructive overwrites in this GUI entry point.
-    """
+    """Preflight a reusable YAML in the writable config directory."""
     path = managed_training_config_path(settings, config_path)
     if not path.is_file():
         raise FileNotFoundError(f"Training configuration not found: {path}")
     resolved = validate_training_yaml_text(path.read_text(encoding="utf-8"), settings)
+    return _plan_from_resolved_training_config(resolved, settings=settings, config_path=path)
+
+
+def _plan_from_resolved_training_config(resolved, *, settings, config_path: str | Path) -> SavedTrainingPlan:
+    """Shared preflight for saved YAML and frozen submission snapshots."""
     mode = resolved.experiment.mode
     if mode not in {"train", "retrain", "continue_training"}:
         raise ValueError(f"Unsupported training mode: {mode}")
@@ -85,7 +84,7 @@ def plan_for_training_config(config_path: str | Path, *, settings) -> SavedTrain
                 raise FileNotFoundError(f"Retrain requires an existing origin run: {origin}")
         run_dir = None
     return SavedTrainingPlan(
-        path, dataset_name, experiment_name, resolved.routing.models_subfolder,
+        Path(config_path), dataset_name, experiment_name, resolved.routing.models_subfolder,
         mode=mode, run_dir=run_dir,
         workspace_root=settings.WORKSPACE_ROOT, config_root=settings.CONFIGS_ROOT,
     )

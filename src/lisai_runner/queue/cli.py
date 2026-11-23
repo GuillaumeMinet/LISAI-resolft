@@ -5,7 +5,6 @@ from copy import deepcopy
 import json
 import os
 import re
-import shutil
 import signal
 import sys
 import time
@@ -23,6 +22,7 @@ from lisai.evaluation.defaults import resolve_evaluate_config
 from lisai.runs.schema import format_timestamp_local, utc_now
 from lisai.runs.scanner import DiscoveredRun, scan_runs
 from lisai.training.cli import resolve_config_path
+from lisai.infra.training_snapshots import write_training_config_snapshot, SNAPSHOTS_DIRNAME
 
 from .control import read_queue_control, update_queue_control
 from .history import load_scheduling_context
@@ -61,7 +61,7 @@ ERROR_LINE_HINTS = (
 )
 
 POST_TRAINING_INFERENCE_CONFIG = "post_training"
-QUEUE_MANAGED_SNAPSHOTS_DIRNAME = "submitted_configs"
+QUEUE_MANAGED_SNAPSHOTS_DIRNAME = SNAPSHOTS_DIRNAME
 
 
 def _command_paths(paths: Paths | None) -> Paths:
@@ -791,24 +791,11 @@ def _queue_managed_snapshots_dir(*, queue_root: str | Path | None = None) -> Pat
 
 
 def _copy_config_snapshot(source_config: str | Path, *, queue_root: str | Path | None = None) -> Path:
-    source_path = Path(source_config).expanduser().resolve()
-    if not source_path.exists():
-        raise FileNotFoundError(f"Training config not found for snapshot copy: {source_path}")
-    if not source_path.is_file():
-        raise ValueError(f"Training config is not a file: {source_path}")
-
-    snapshots_dir = _queue_managed_snapshots_dir(queue_root=queue_root)
-    suffix = source_path.suffix if source_path.suffix.lower() in {".yaml", ".yml"} else ".yml"
-    safe_stem = _sanitize_filename_component(source_path.stem)
-    token = time.time_ns()
-    candidate = snapshots_dir / f"{safe_stem}_{token}{suffix}"
-    counter = 2
-    while candidate.exists():
-        candidate = snapshots_dir / f"{safe_stem}_{token}_{counter}{suffix}"
-        counter += 1
-
-    shutil.copyfile(source_path, candidate)
-    return candidate.resolve()
+    """Preserve legacy runner submission semantics using the shared writer."""
+    return write_training_config_snapshot(
+        queue_root=ensure_queue_dirs(queue_root=queue_root),
+        config_path=source_config,
+    ).config_path
 
 
 def _remove_managed_snapshot_for_job(job: QueueJob, *, queue_root: str | Path | None = None) -> bool:

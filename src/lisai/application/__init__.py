@@ -24,6 +24,8 @@ from .configs import (list_config_sources, open_existing_document, create_docume
 from .datasets import (TrainingRecording, TrainingDatasetEntry, DatasetChangePreview,
                        list_training_datasets, training_recording_sources,
                        preview_dataset_change, apply_dataset_change)
+from .submissions import (TrainingSubmission, prepare_training_submission,
+                          validate_training_submission, load_training_submission)
 from .training import (
     SavedTrainingPlan,
     plan_for_saved_training_config,
@@ -55,6 +57,7 @@ from .inference_io import (InferenceProvenance, TiffInputInfo, load_inference_ti
                            save_prediction_tiff)
 
 __all__ = [
+    "TrainingSubmission", "prepare_training_submission", "validate_training_submission", "load_training_submission",
     "RegisteredSource", "register_training_dataset_source", "list_registered_sources",
     "PreprocessPipelineOption", "PreprocessConfigSource", "PreprocessingPreflight",
     "list_preprocess_pipelines", "list_preprocess_config_sources",
