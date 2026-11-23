@@ -25,16 +25,16 @@ class StandaloneTrainingPage(QtWidgets.QWidget):
         self.session = session or get_training_session()
         layout = QtWidgets.QVBoxLayout(self)
         label = QtWidgets.QLabel(
-            "Training workflows · Train & Restore uses an existing model configuration; "
-            "Develop & Benchmark prepares reusable datasets and experiments.", self)
+            "Training workflows · Train and Restore uses an existing model configuration; "
+            "Develop and Benchmark prepares reusable datasets and experiments.", self)
         label.setWordWrap(True)
         layout.addWidget(label)
         self.workflow = QtWidgets.QTabWidget(self)
         layout.addWidget(self.workflow, 1)
         self.quick = TrainAndRestoreWidget(settings, self.workflow, session=self.session)
         self.benchmark = TrainingWorkspaceWidget(settings, parent=self.workflow, session=self.session)
-        self.workflow.addTab(self.quick, "Train & Restore")
-        self.workflow.addTab(self.benchmark, "Develop & Benchmark")
+        self.workflow.addTab(self.quick, "Train and Restore")
+        self.workflow.addTab(self.benchmark, "Develop and Benchmark")
         self.quick.chooseFilesRequested.connect(self._choose_files)
         self.quick.chooseFolderRequested.connect(self._choose_folder)
         self.quick.editConfigRequested.connect(self._open_advanced_config)

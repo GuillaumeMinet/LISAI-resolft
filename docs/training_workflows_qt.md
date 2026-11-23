@@ -17,9 +17,9 @@ python -m lisai.app --workspace E:/lisai
 For actual HDN training and inference, the environment must also have LISAI's
 full training dependencies and a correctly configured compute backend.
 
-## Train & Restore
+## Train and Restore
 
-1. Choose **Training → Train & Restore**.
+1. Choose **Training → Train and Restore**.
 2. **Add TIFF files** or **Add TIFF folder**. Each selected TIFF is one
    independent recording, whether YX or TYX. At least **two independent files**
    are required for quick unsupervised HDN. No temporal-block splitting is used.
@@ -28,7 +28,7 @@ full training dependencies and a correctly configured compute backend.
    showing any file browser.
 3. Select the YX or TYX recording format, then select a **known-working user
    training YAML**. `View/edit advanced…` opens the **same scientific editor**
-   in Develop & Benchmark, where YAML can be saved. Quick training does not
+   in Develop and Benchmark, where YAML can be saved. Quick training does not
    produce a second, independently maintained set of HDN parameters.
 4. Click **Create/reopen snapshot and preview training**. A new snapshot is
    copied and stored under `datasets/training/quick_.../dump/recon` with
@@ -62,9 +62,9 @@ Quick HDN unless the user manually creates at least two separate input files.
 The split is file-level; two files do **not** constitute independent benchmark
 validation by themselves.
 
-## Develop & Benchmark
+## Develop and Benchmark
 
-Choose **Training → Develop & Benchmark**. The reusable R4
+Choose **Training → Develop and Benchmark**. The reusable R4
 `TrainingWorkspaceWidget` remains intact, with **Data / Configuration /
 Training**, full Raw YAML, and **Tools → Noise Models**.
 
@@ -94,7 +94,7 @@ Inside **Data → Benchmark preparation**:
 
 The old `raw/` quick import is retained for compatibility but explicitly
 labeled **Import reusable dataset (legacy)**. It still registers its dataset,
-and is not used by the new Train & Restore workflow.
+and is not used by the new Train and Restore workflow.
 
 ## Reusable boundaries
 

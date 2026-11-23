@@ -81,7 +81,7 @@ class DatasetPreparationWidget(QtWidgets.QWidget):
         self._loading = False
         layout = QtWidgets.QVBoxLayout(self)
         layout.addWidget(QtWidgets.QLabel(
-            "Develop & Benchmark · Register sources, preprocess with a saved/reviewed "
+            "Develop and Benchmark · Register sources, preprocess with a saved/reviewed "
             "pipeline, then deliberately bind prepared data to the training YAML.", self))
         dataset_row = QtWidgets.QHBoxLayout()
         self.dataset_combo = QtWidgets.QComboBox(self)

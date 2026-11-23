@@ -65,8 +65,8 @@ def test_standalone_composes_reusable_training_and_inference(qapp, settings):
     assert window.training.quick.session is window.session
     assert window.training.benchmark.session is window.session
     assert window.training.workflow.count() == 2
-    assert window.training.workflow.tabText(0) == "Train & Restore"
-    assert window.training.workflow.tabText(1) == "Develop & Benchmark"
+    assert window.training.workflow.tabText(0) == "Train and Restore"
+    assert window.training.workflow.tabText(1) == "Develop and Benchmark"
     window.close()
 
 

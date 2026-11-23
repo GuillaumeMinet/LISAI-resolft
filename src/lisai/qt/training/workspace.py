@@ -13,8 +13,7 @@ from pathlib import Path
 from qtpy import QtCore, QtWidgets
 
 from lisai.application import (
-    list_hdn_noise_models, list_usable_training_runs, plan_for_training_config,
-    quick_hdn_training_document, training_command,
+    list_usable_training_runs, plan_for_training_config, training_command,
 )
 from lisai.qt.config_editor import TrainingConfigEditorWidget
 from lisai.qt.noise_models_panel import NoiseModelsPanel
@@ -66,7 +65,6 @@ class TrainingWorkspaceWidget(QtWidgets.QWidget):
 
         configuration = QtWidgets.QWidget(self.tabs)
         configuration_layout = QtWidgets.QVBoxLayout(configuration)
-        self._build_quick_hdn_creator(configuration_layout, configuration)
         self.editor = TrainingConfigEditorWidget(settings, configuration, embedded=True)
         self.editor.dataset_selection_provider = lambda: (
             self.data_page.preparation.dataset_name
@@ -93,7 +91,6 @@ class TrainingWorkspaceWidget(QtWidgets.QWidget):
         self.editor.configSaved.connect(self._config_saved)
         self.editor.raw.textChanged.connect(self._document_changed)
         self.data_page.documentUpdated.connect(self._dataset_applied)
-        self.data_page.datasetImported.connect(self._dataset_imported)
         self.execution_page.validateRequested.connect(self.validate_for_launch)
         self.execution_page.startRequested.connect(self.start_training)
         self.execution_page.resetRequested.connect(self.clear_finished_session)
@@ -102,86 +99,12 @@ class TrainingWorkspaceWidget(QtWidgets.QWidget):
         self._document_changed()
         self.execution_page.set_job_snapshot(self.session.snapshot())
 
-    def _build_quick_hdn_creator(self, layout, parent):
-        # Creation-only fields, not a second live scientific parameter form.
-        # Once a draft exists, the shared editor owns all experiment values.
-        self.quick_toggle = QtWidgets.QPushButton("Legacy Quick HDN draft from registered raw dataset…", parent)
-        self.quick_toggle.setCheckable(True)
-        self.quick_toggle.setChecked(False)
-        layout.addWidget(self.quick_toggle)
-        self.quick_group = QtWidgets.QGroupBox("Quick HDN · initial draft settings", parent)
-        self.quick_group.setVisible(False)
-        self.quick_toggle.toggled.connect(self.quick_group.setVisible)
-        form = QtWidgets.QHBoxLayout(self.quick_group)
-        self.quick_name = QtWidgets.QLineEdit("quick_hdn_run", self.quick_group)
-        self.quick_name.setPlaceholderText("Experiment name")
-        form.addWidget(self.quick_name, 1)
-        self.quick_noise = QtWidgets.QComboBox(self.quick_group)
-        self.quick_noise.setToolTip("Initial noise model only. Edit or change it in the resulting configuration.")
-        self.quick_noise.addItem("Choose initial noise model…", "")
-        for name in list_hdn_noise_models(self.settings):
-            self.quick_noise.addItem(name, name)
-        form.addWidget(self.quick_noise, 1)
-        create = QtWidgets.QPushButton("Create Quick HDN draft", self.quick_group)
-        create.clicked.connect(self.create_quick_hdn_draft)
-        form.addWidget(create)
-        layout.addWidget(self.quick_group)
-        self.quick_hint = QtWidgets.QLabel(
-            "Legacy registered raw recordings only. For Train & Restore on new recordings, use the quick workflow. After creation, edit βKL, noise model, "
-            "splits and optimization in the shared configuration editor below.", parent)
-        self.quick_hint.setWordWrap(True)
-        self.quick_hint.setVisible(False)
-        self.quick_toggle.toggled.connect(self.quick_hint.setVisible)
-        layout.addWidget(self.quick_hint)
-
-    def create_quick_hdn_draft(self):
-        """Reuse scientific Quick HDN preflight, without writing a YAML or importing."""
-        name = self.data_page.selected_dataset_name
-        noise = self.quick_noise.currentData()
-        if not name or not noise:
-            self.editor.status.setText("Choose a registered raw dataset in Data and an initial HDN noise model.")
-            return
-        entry = self.data_page.entries.get(name)
-        if entry is None or not entry.quick_hdn_eligible:
-            self.editor.status.setText(
-                f"Dataset {name!r} is not Quick HDN compatible. "
-                "Choose a raw dataset with at least two independent recordings."
-            )
-            return
-        try:
-            document, plan = quick_hdn_training_document(
-                settings=self.settings, dataset_name=name, noise_model_name=str(noise),
-                experiment_name=self.quick_name.text().strip(), epochs=20, patch_size=64,
-                beta_kl=0.5,
-            )
-            if not self.editor.set_document(document):
-                return
-            self.data_page.set_document(self.editor.document)
-            self.editor.status.setText(
-                f"Quick HDN draft: {plan.recording_count} recordings; "
-                f"train {plan.split_counts['train']}, val {plan.split_counts['val']}, "
-                f"test {plan.split_counts['test']}. Save As to train."
-            )
-            self.editor.draftCreated.emit(document)
-            self.quick_toggle.setChecked(False)
-        except Exception as exc:
-            self.editor.status.setText(f"Quick HDN draft failed: {type(exc).__name__}: {exc}")
-
     def _config_opened(self, *_):
-        self.quick_toggle.setChecked(False)
         self.data_page.set_document(self.editor.document)
         self._document_changed()
 
     def _catalog_draft(self, *_):
-        self.quick_toggle.setChecked(False)
         self.tabs.setCurrentIndex(1)
-        self._document_changed()
-
-    def _dataset_imported(self, result):
-        self.data_page.status.setText(
-            f"Imported {result.dataset_name!r}. Choose a catalog configuration or Quick HDN draft "
-            "in Configuration, then apply the dataset deliberately."
-        )
         self._document_changed()
 
     def _dataset_applied(self):
@@ -231,7 +154,6 @@ class TrainingWorkspaceWidget(QtWidgets.QWidget):
         self.execution_page.reset_button.setEnabled(self.session.has_started and not active)
         self.editor.setEnabled(not active)
         self.data_page.setEnabled(not active)
-        self.quick_group.setEnabled(not active)
         if other:
             self.execution_page.message.setText(
                 "A local training process is running in a different LISAI workspace. "

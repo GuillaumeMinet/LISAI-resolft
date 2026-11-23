@@ -11,9 +11,8 @@ except Exception:
 from lisai.config.settings import Settings
 from lisai.config.workspace import initialize_workspace
 from lisai.qt.config_editor import TrainingConfigEditorWidget
-from lisai.qt.quick_hdn import QuickHDNParametersWidget
 from lisai.qt.training_panel import TrainingMonitorWidget, TrainingPanel, TrainingRecording
-from lisai.qt.quick_hdn import _training_sources
+from lisai.application.datasets import training_recording_sources
 from lisai.qt.training_session import current_training_session, get_training_session
 
 
@@ -31,10 +30,6 @@ def test_reusable_training_widgets_can_be_created_without_improcess(qapp):
     monitor = TrainingMonitorWidget(session)
     assert not monitor.stop_button.isEnabled()
     assert not monitor.force_button.isEnabled()
-    quick = QuickHDNParametersWidget(["calibrated"])
-    assert quick.beta_kl.value() == 0.5
-    assert quick.noise_combo.currentText() == "calibrated"
-    quick.close()
     monitor.close()
 
 
@@ -95,10 +90,10 @@ def test_training_recordings_validate_axes_without_improcess(qapp):
         TrainingRecording("a", np.ones((4, 16, 16)), ("T", "Y", "X")),
         TrainingRecording("b", np.ones((4, 16, 16)), ("T", "Y", "X")),
     ]
-    sources = _training_sources(records, [], "timelapse")
+    sources = training_recording_sources(records, [], "timelapse", minimum_recordings=2)
     assert [entry[0] for entry in sources] == ["a.tif", "b.tif"]
     with pytest.raises(ValueError, match="YX"):
-        _training_sources(records, [], "single")
+        training_recording_sources(records, [], "single", minimum_recordings=2)
 
 
 def test_r4_document_is_single_editor_state(qapp, tmp_path):

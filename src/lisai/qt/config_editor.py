@@ -52,9 +52,19 @@ class ScientificFieldsWidget(QtWidgets.QWidget):
         outer.addWidget(header)
         self.task_label = QtWidgets.QLabel()
         outer.addWidget(self.task_label)
-        self.fields_layout = QtWidgets.QVBoxLayout()
-        outer.addLayout(self.fields_layout)
-        outer.addStretch(1)
+        # Only the parameter groups scroll; the task heading and guidance stay visible.
+        self.scroll_area = QtWidgets.QScrollArea(self)
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setFrameShape(QtWidgets.QFrame.NoFrame)
+        self.scroll_area.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        self.scroll_area.setMinimumHeight(140)
+        self.fields_container = QtWidgets.QWidget(self.scroll_area)
+        self.fields_layout = QtWidgets.QVBoxLayout(self.fields_container)
+        self.fields_layout.setSizeConstraint(QtWidgets.QLayout.SetMinimumSize)
+        self.fields_layout.setContentsMargins(0, 0, 6, 0)
+        self.fields_layout.addStretch(1)
+        self.scroll_area.setWidget(self.fields_container)
+        outer.addWidget(self.scroll_area, 1)
         hint = QtWidgets.QLabel(
             "Only common scientific and training fields are shown. "
             "Use Raw YAML for all other parameters or to change the task. "
@@ -69,6 +79,7 @@ class ScientificFieldsWidget(QtWidgets.QWidget):
             widget = item.widget()
             if widget is not None:
                 widget.deleteLater()
+        self.fields_layout.addStretch(1)
 
     def load_text(self, text: str):
         self._loading = True
@@ -81,6 +92,8 @@ class ScientificFieldsWidget(QtWidgets.QWidget):
             for group_name, fields in groups.items():
                 group = QtWidgets.QGroupBox(group_name, self)
                 form = QtWidgets.QFormLayout(group)
+                form.setRowWrapPolicy(QtWidgets.QFormLayout.WrapLongRows)
+                form.setFieldGrowthPolicy(QtWidgets.QFormLayout.AllNonFixedFieldsGrow)
                 for field in fields:
                     value = _read_path(document, field.path)
                     if field.path == ("noise_model", "name"):
@@ -146,7 +159,7 @@ class ScientificFieldsWidget(QtWidgets.QWidget):
                         row_layout.addWidget(manage)
                         control = row_widget
                     form.addRow(label, control)
-                self.fields_layout.addWidget(group)
+                self.fields_layout.insertWidget(self.fields_layout.count() - 1, group)
         finally:
             self._loading = False
 

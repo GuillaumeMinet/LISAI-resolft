@@ -1,4 +1,4 @@
-"""Reusable Train & Restore controls, independent of TIFF dialogs and ImProcess.
+"""Reusable Train and Restore controls, independent of TIFF dialogs and ImProcess.
 
 The host supplies recording paths (or named arrays); this widget owns a quick
 snapshot, a reviewed WF-2 config, the common TrainingSession, and restoration.
