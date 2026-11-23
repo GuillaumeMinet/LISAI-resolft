@@ -102,15 +102,14 @@ for option in options:
           option.ready_for_training, option.warnings)
 ```
 
-A representation is **training ready** only if:
-
-1. It has a registered output declaration with an input or target role.
-2. The most recent preprocess YAML log reports success and the declared output appears in every recorded item.
-3. Manifest paths match the registered output location and its physical train/val/test files.
-4. Both **train** and **val** TIFF collections exist and are nonempty.
-5. The output format is one of the current supported training formats.
-
-An output lacking a test split can still train, but explicitly warns that independent testing is absent. Outputs from old registry entries without a preprocess log remain visible as **unverified** (not silently declared ready). A failed or partial preprocessing log does not make old registry metadata ready. An output at the preprocess root is represented by `output_path=""` rather than an invented folder.
+An output is **Preprocessed** when its registered output directory has
+nonempty `train/` and `val/` TIFF folders. There is no requirement for
+preprocessing log verification or TIFF decoding during discovery. `test/` is
+optional. A **Not preprocessed** output remains visible but cannot be selected.
+Roles and supported data formats determine whether a preprocessed stream can
+be used as an input/GT; matching filenames and scientific compatibility are
+validated when choosing a training pair or launching training. Root-level
+outputs have `output_path=""`.
 
 For supervised tasks, select both an input output key and a compatible `gt` output key; the service does not guess when multiple candidates exist.
 

@@ -76,8 +76,8 @@ base document or a source file. The schema hint is rebased to its destination.
   configs remain unchanged.
 - Continue/retrain still require the existing run-origin constraints and an
   explicit GUI confirmation. Overwrite=true is refused as before.
-- No migration is introduced for older prepared data: valid older layouts are
-  **Ready — legacy**, while valid modern outputs are **Verified**.
+- No migration is required: both older and newer datasets are considered
+  **Preprocessed** when the train/val TIFF folders contain files.
 - Quick HDN still requires at least two independent files. No splitting of a
   single timelapse is implemented.
 - GPU and interactive Windows Qt validation remain separate from the tests that

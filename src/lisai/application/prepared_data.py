@@ -1,9 +1,7 @@
-"""Inspect actual preprocessed representations and bind them to a training YAML.
+"""Discover preprocessed outputs from their train/val folders.
 
-Registry membership alone never means a dataset is prepared. Readiness is
-per output. A matching modern preprocessing manifest provides verification;
-legacy datasets without that manifest may be ready after read-only inspection.
-The existing TrainingConfigDocument remains the only YAML editor.
+The registry locates and describes outputs; preprocessing manifests are not
+readiness gates. Actual TIFF compatibility is validated by the training loader.
 """
 from __future__ import annotations
 
@@ -27,16 +25,14 @@ if TYPE_CHECKING:
 
 
 class PreparedReadiness(str, Enum):
-    VERIFIED = "verified"
-    READY_LEGACY = "ready_legacy"
-    INCOMPLETE = "incomplete"
+    PREPROCESSED = "preprocessed"
+    NOT_PREPROCESSED = "not_preprocessed"
 
     @property
     def label(self) -> str:
         return {
-            self.VERIFIED: "Verified",
-            self.READY_LEGACY: "Ready — legacy",
-            self.INCOMPLETE: "Incomplete",
+            self.PREPROCESSED: "Preprocessed",
+            self.NOT_PREPROCESSED: "Not preprocessed",
         }[self]
 
 
@@ -56,8 +52,7 @@ class PreparedInputOption:
     ready_for_training: bool
     warnings: tuple[str, ...]
     split_mode: str | None = None
-    verified_manifest: bool = False
-    readiness: PreparedReadiness = PreparedReadiness.INCOMPLETE
+    readiness: PreparedReadiness = PreparedReadiness.NOT_PREPROCESSED
 
 
 @dataclass(frozen=True)
@@ -94,65 +89,7 @@ def _files(folder: Path) -> tuple[Path, ...]:
     ))
 
 
-def _manifest(paths: Paths, dataset_name: str, data_type: str) -> dict | None:
-    log_path = paths.preprocess_log_path(
-        dataset_name=dataset_name, data_type=data_type, usage="training"
-    )
-    if not log_path.is_file():
-        return None
-    try:
-        body = yaml.safe_load(log_path.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError):
-        return {"status": "invalid"}
-    if not isinstance(body, dict):
-        return {"status": "invalid"}
-    return body
-
-
-def _manifest_output_verified(
-    manifest: dict, *, dataset_name: str, data_type: str, output_key: str,
-    preprocess_root: Path, output_path: str,
-) -> bool:
-    if (manifest.get("status") != "success"
-            or manifest.get("dataset_name") != dataset_name
-            or manifest.get("data_type") != data_type
-            or manifest.get("usage") != "training"):
-        return False
-    items = manifest.get("items")
-    if not isinstance(items, list) or not items:
-        return False
-    observed: dict[str, set[Path]] = {"train": set(), "val": set(), "test": set()}
-    for item in items:
-        if not isinstance(item, dict) or item.get("split") not in {"train", "val", "test"}:
-            return False
-        saved = item.get("saved_outputs")
-        if not isinstance(saved, dict) or output_key not in saved:
-            return False
-        try:
-            relative = _relative_output_path(saved[output_key])
-        except ValueError:
-            return False
-        output_file = (preprocess_root / relative).resolve()
-        split_name = item["split"]
-        expected_parent = (preprocess_root / output_path / split_name).resolve()
-        if (not output_file.is_relative_to(preprocess_root)
-                or output_file.parent != expected_parent or not output_file.is_file()):
-            return False
-        # A file may exist but be an empty or invalid TIFF after an interrupted
-        # write. Validate its header without decoding all microscopy pixels.
-        try:
-            import tifffile
-            with tifffile.TiffFile(output_file) as image:
-                if len(image.series) != 1 or not image.series[0].shape:
-                    return False
-        except (OSError, ValueError, KeyError, RuntimeError):
-            return False
-        observed[split_name].add(output_file)
-    return all(observed[split] == set(_files(preprocess_root / output_path / split))
-               for split in ("train", "val", "test"))
-
-
-def _legacy_output_declarations(info: dict, kind: str) -> list[dict[str, str]]:
+def _output_declarations(info: dict, kind: str) -> list[dict[str, str]]:
     """Resolve older registry structure/defaults without changing the registry.
 
     Older LISAI registries often had `structure` and `defaults`, but not the
@@ -193,90 +130,43 @@ def _legacy_output_declarations(info: dict, kind: str) -> list[dict[str, str]]:
     return declarations
 
 
-def _inspect_tiff_headers(
-    files: tuple[Path, ...], *, data_format: str, axes: str, role: str,
-) -> list[str]:
-    """Read only TIFF headers, not microscopy image pixel arrays."""
-    import tifffile
-    problems: list[str] = []
-    expected_axes = {"YX": 2, "TYX": 3}
-    dims = expected_axes.get(axes) or {"single": 2, "timelapse": 3, "mltpl_snr": 3}.get(data_format)
-    for file in files:
-        try:
-            with tifffile.TiffFile(file) as tif:
-                if len(tif.series) != 1:
-                    raise ValueError("expected one TIFF series")
-                series = tif.series[0]
-                shape = series.shape
-                if not shape or any(int(size) <= 0 for size in shape):
-                    raise ValueError("empty image dimensions")
-                if dims is not None and len(shape) != dims:
-                    # Multiple-SNR targets can be single-frame GT images.
-                    if not (role == "gt" and data_format == "mltpl_snr" and len(shape) == 2):
-                        raise ValueError(f"expected {dims}D, found shape {shape}")
-                metadata_axes = str(series.axes)
-                if any(axis in metadata_axes for axis in "ZC"):
-                    # Explicit Z stacks or multichannel images are not YX/TYX
-                    # training recordings. Unknown tifffile Q/I/S frame axes
-                    # remain compatible with historical unlabeled stacks.
-                    raise ValueError(f"unsupported TIFF axes {metadata_axes!r}")
-        except Exception as exc:
-            problems.append(f"Unreadable or incompatible TIFF {file.name!r}: {exc}")
-            if len(problems) >= 3:
-                problems.append("Additional TIFF errors omitted.")
-                break
-    return problems
+def _inspect_stream(root: Path, subdir: str):
+    """Count TIFFs in prepared splits without opening images or reading logs.
 
-
-def _inspect_stream(root: Path, subdir: str, *, fmt: str, axes: str, role: str):
-    """Inspect a registered output and its split folders, without modifying it."""
-    issues: list[str] = []
+    Directory and symlink checks prevent escaping the selected dataset. Image
+    contents, axes and paired compatibility belong to training preflight.
+    """
     target = root / subdir
-    if not target.resolve().is_relative_to(root.resolve()) or target.resolve() != (
-        root.resolve() / subdir
-    ):
+    if (not target.resolve().is_relative_to(root.resolve())
+            or target.resolve() != root.resolve() / subdir):
         return {split: () for split in ("train", "val", "test")}, [
             "Prepared output path escapes its dataset or uses a symlink."]
+    issues: list[str] = []
     inventory = {}
     for split in ("train", "val", "test"):
         folder = target / split
         if folder.is_symlink():
-            issues.append(f"Unsafe symlink for {split} split folder.")
             inventory[split] = ()
-            continue
-        if not folder.is_dir():
             if split in {"train", "val"}:
-                issues.append("No validation TIFFs: validation folder is missing." if split == "val"
-                              else "Missing train folder in prepared output.")
-            inventory[split] = ()
+                issues.append(f"Unsafe symlink for {split} split folder.")
             continue
-        if any(file.is_symlink() and file.suffix.lower() in {".tif", ".tiff"}
-               for file in folder.iterdir()):
+        files = _files(folder)
+        if split in {"train", "val"} and folder.is_dir() and any(
+            file.is_symlink() and file.suffix.lower() in {".tif", ".tiff"}
+            for file in folder.iterdir()
+        ):
             issues.append(f"Unsafe symlink TIFF in {split} split.")
-        inventory[split] = _files(folder)
-        if split in {"train", "val"} and not inventory[split]:
+        inventory[split] = files
+        if split in {"train", "val"} and not files:
             issues.append("No validation TIFFs in prepared output." if split == "val"
                           else "No train TIFFs in prepared output.")
-        issues.extend(f"{split}: {problem}" for problem in _inspect_tiff_headers(
-            inventory[split], data_format=fmt, axes=axes, role=role))
     return inventory, issues
-
-
-def _legacy_log_eligible(manifest: dict | None) -> bool:
-    if manifest is None:
-        return True
-    # Explicitly failed, interrupted or invalid modern logs must never be
-    # reinterpreted as legacy just because files are still present.
-    if any(key in manifest for key in ("status", "items", "version", "dataset_name",
-                                      "data_type", "usage", "pipeline", "config")):
-        return False
-    return True
 
 
 def list_prepared_inputs(
     settings: Settings, dataset_name: str, *, data_type: str | None = None,
 ) -> tuple[PreparedInputOption, ...]:
-    """Inspect declared prepared streams, distinguishing verified and legacy-ready."""
+    """Report which registered outputs have populated train/val TIFF folders."""
     from .quick_snapshots import _safe_component
     _safe_component(dataset_name, label="dataset name")
     paths = Paths(settings)
@@ -301,14 +191,13 @@ def list_prepared_inputs(
             _safe_component(kind, label="data type")
         except ValueError:
             continue
-        outputs = _legacy_output_declarations(info, kind)
+        outputs = _output_declarations(info, kind)
         if not outputs:
             continue
         dataset_root = paths.dataset_dir(dataset_name=dataset_name, usage="training").resolve()
         root = paths.dataset_preprocess_dir(dataset_name=dataset_name, data_type=kind, usage="training").resolve()
         if not root.is_relative_to(dataset_root):
             continue
-        manifest = _manifest(paths, dataset_name, kind)
         for output in outputs:
             key = str(output.get("key", ""))
             try:
@@ -320,60 +209,43 @@ def list_prepared_inputs(
             axes = str(output.get("axes", ""))
             fmt = output.get("data_format_override") or registry_data_format_for_output(info, kind, key)
             fmt = str(fmt) if fmt is not None else ""
-            inventory, errors = _inspect_stream(root, subdir, fmt=fmt, axes=axes, role=role)
+            inventory, errors = _inspect_stream(root, subdir)
             train, val, test = (inventory[split] for split in ("train", "val", "test"))
             warnings: list[str] = list(errors)
             if role not in {"inp", "gt"}:
                 warnings.append("Auxiliary output is not a training input or target (check registry defaults/roles).")
             if fmt not in {"single", "timelapse", "mltpl_snr"}:
                 warnings.append(f"Unknown loader data format {fmt!r}.")
-            if not test:
-                warnings.append("No independent test split in this representation.")
-            verified = bool(manifest is not None and _manifest_output_verified(
-                manifest, dataset_name=dataset_name, data_type=kind,
-                output_key=key, preprocess_root=root, output_path=subdir,
-            ))
-            if manifest is None:
-                warnings.append("No preprocessing log: legacy output is unverified.")
-            elif _legacy_log_eligible(manifest):
-                warnings.append("Older preprocessing log format: legacy output is unverified.")
-            elif manifest.get("status") != "success":
-                warnings.append(f"Preprocessing log status: {manifest.get('status', 'invalid')}.")
-            elif not verified:
-                warnings.append("Preprocessing manifest or output files are incomplete/inconsistent.")
-            eligible_layout = not errors and bool(train and val) and role in {"inp", "gt"} and fmt in {
-                "single", "timelapse", "mltpl_snr"}
-            if eligible_layout and verified:
-                readiness = PreparedReadiness.VERIFIED
-            elif eligible_layout and _legacy_log_eligible(manifest):
-                readiness = PreparedReadiness.READY_LEGACY
-            else:
-                readiness = PreparedReadiness.INCOMPLETE
-            split_mode = None
-            if manifest is not None:
-                cfg = manifest.get("config", {})
-                split_info = cfg.get("split", {}) if isinstance(cfg, dict) else {}
-                if isinstance(split_info, dict) and split_info.get("enabled"):
-                    split_mode = str(split_info.get("mode", "random"))
+            preprocessed = bool(train and val) and not errors
+            readiness = (PreparedReadiness.PREPROCESSED if preprocessed
+                         else PreparedReadiness.NOT_PREPROCESSED)
+            # The status only describes physical preparation; whether a stream
+            # can be selected as input/GT also depends on registry metadata.
+            selectable = (preprocessed and role in {"inp", "gt"}
+                          and fmt in {"single", "timelapse", "mltpl_snr"})
+            split_metadata = registry_value_for_data_type(info, "split", kind)
+            split_mode = (str(split_metadata.get("mode"))
+                          if isinstance(split_metadata, dict) and split_metadata.get("enabled")
+                          and split_metadata.get("mode") else None)
             results.append(PreparedInputOption(
                 dataset_name, kind, key, subdir, role, axes, fmt, root,
-                len(train), len(val), len(test), readiness != PreparedReadiness.INCOMPLETE,
-                tuple(warnings), split_mode, verified, readiness,
+                len(train), len(val), len(test), selectable,
+                tuple(warnings), split_mode, readiness,
             ))
     return tuple(results)
 
 
 def _prepared_token(settings, dataset_name: str, data_type: str) -> str:
-    """Revision of registry, preprocess log and on-disk split inventory."""
+    """Revision of the registry and on-disk TIFF inventory (not preprocess logs)."""
     paths = Paths(settings)
     root = paths.dataset_preprocess_dir(dataset_name=dataset_name, data_type=data_type, usage="training")
     digest = hashlib.sha256()
-    for file in (paths.dataset_registry_path(),
-                 paths.preprocess_log_path(dataset_name=dataset_name, data_type=data_type)):
-        if file.exists():
-            digest.update(file.read_bytes())
+    registry = paths.dataset_registry_path()
+    if registry.exists():
+        digest.update(registry.read_bytes())
     if root.exists():
-        for file in sorted(p for p in root.rglob("*") if p.is_file()):
+        for file in sorted(p for p in root.rglob("*") if p.is_file()
+                           and p.suffix.lower() in {".tif", ".tiff"}):
             stat = file.stat()
             digest.update(f"{file.relative_to(root)}:{stat.st_size}:{stat.st_mtime_ns}\n".encode())
     return digest.hexdigest()
@@ -495,7 +367,7 @@ class PreparedTrainingSelection:
     """Explicit, immutable selection of managed prepared inputs for one session.
 
     A selection is a value, never a mutation of a reusable training YAML.
-    ``revision`` detects later changes to the registry, manifest or files.
+    ``revision`` detects later changes to the registry or TIFF inventory.
     """
     dataset_name: str
     data_type: str
@@ -547,8 +419,7 @@ def select_prepared_training_data(
     dataset_dir = paths.dataset_dir(dataset_name=dataset_name, usage="training").resolve()
     relative = inp.preprocess_root.relative_to(dataset_dir).as_posix()
     warnings = tuple(dict.fromkeys((*inp.warnings, *(target.warnings if target else ()))))
-    readiness = (PreparedReadiness.VERIFIED if inp.verified_manifest and
-                 (target is None or target.verified_manifest) else PreparedReadiness.READY_LEGACY)
+    readiness = PreparedReadiness.PREPROCESSED
     return PreparedTrainingSelection(
         dataset_name, data_type, input_key, target_key, relative,
         inp.output_path, target.output_path if target else None,

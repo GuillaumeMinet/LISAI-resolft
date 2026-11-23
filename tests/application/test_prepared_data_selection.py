@@ -7,7 +7,7 @@ import yaml
 import tifffile
 
 from lisai.application import (
-    TrainingConfigDocument, apply_prepared_dataset_change, create_workspace,
+    PreparedReadiness, TrainingConfigDocument, apply_prepared_dataset_change, create_workspace,
     list_prepared_inputs, preview_prepared_dataset_change,
     preview_preprocessing, register_training_dataset_source, run_preprocessing,
 )
@@ -39,7 +39,7 @@ def test_root_output_binding_is_explicit_and_retains_science(prepared):
     option, = list_prepared_inputs(settings, "benchmark")
     assert option.output_key == "main" and option.output_path == ""
     assert (option.train_count, option.val_count, option.test_count) == (2, 1, 1)
-    assert option.verified_manifest and option.ready_for_training
+    assert option.readiness == PreparedReadiness.PREPROCESSED and option.ready_for_training
     doc = _document(settings)
     original = doc.yaml_text
     preview = preview_prepared_dataset_change(doc, settings, "benchmark",
@@ -57,11 +57,10 @@ def test_root_output_binding_is_explicit_and_retains_science(prepared):
         apply_prepared_dataset_change(doc, preview, settings=settings)
 
 
-def test_unverified_or_incomplete_prepared_data_never_ready(prepared):
+def test_missing_val_makes_output_not_preprocessed(prepared):
     settings = prepared
     paths = Paths(settings)
     root = paths.dataset_preprocess_dir(dataset_name="benchmark", data_type="recon")
-    log_path = paths.preprocess_log_path(dataset_name="benchmark", data_type="recon")
     doc = _document(settings)
     preview = preview_prepared_dataset_change(doc, settings, "benchmark",
                                                data_type="recon", input_key="main")
@@ -73,23 +72,24 @@ def test_unverified_or_incomplete_prepared_data_never_ready(prepared):
                                         data_type="recon", input_key="main")
     with pytest.raises(RuntimeError, match='changed since preview'):
         apply_prepared_dataset_change(doc, preview, settings=settings)
-    log_path.unlink()
     option, = list_prepared_inputs(settings, "benchmark")
-    assert not option.ready_for_training and 'unverified' in ' '.join(option.warnings)
+    assert option.readiness == PreparedReadiness.NOT_PREPROCESSED
 
 
-def test_registry_only_does_not_pretend_prepared(prepared):
+def test_preprocessing_log_metadata_does_not_affect_prepared_detection(prepared):
     settings = prepared
     paths = Paths(settings)
-    root = paths.dataset_preprocess_dir(dataset_name="benchmark", data_type="recon")
     log = paths.preprocess_log_path(dataset_name="benchmark", data_type="recon")
-    log.write_text(yaml.safe_dump({"status": "failed"}), encoding="utf-8")
+    original = list_prepared_inputs(settings, "benchmark")[0]
+    assert original.readiness == PreparedReadiness.PREPROCESSED
+    # Even a failed/inconsistent historical log is NOT a readiness gate.
+    log.write_text(yaml.safe_dump({"status": "failed", "dataset_name": "another_name"}),
+                   encoding="utf-8")
     option, = list_prepared_inputs(settings, "benchmark")
-    assert not option.ready_for_training
-    assert option.train_count > 0
-    with pytest.raises(ValueError, match='not training ready'):
-        preview_prepared_dataset_change(_document(settings), settings, "benchmark",
-                                        data_type="recon", input_key="main")
+    assert option.readiness == PreparedReadiness.PREPROCESSED
+    assert option.ready_for_training and option.warnings == original.warnings
+    log.unlink()
+    assert list_prepared_inputs(settings, "benchmark")[0].readiness == PreparedReadiness.PREPROCESSED
 
 
 def test_stale_registry_output_rejected(prepared):
@@ -137,10 +137,14 @@ def test_explicit_paired_selection_for_supervised_training(tmp_path):
                                         data_type='recon', input_key='inp', target_key='gt')
 
 
-def test_corrupt_preprocess_tiff_not_ready(prepared):
+def test_prepared_discovery_does_not_decode_or_open_tiffs(prepared, monkeypatch):
     settings = prepared
     root = Paths(settings).dataset_preprocess_dir(dataset_name='benchmark', data_type='recon')
     (root / 'train' / 'c00.tif').write_bytes(b'not a valid TIFF')
+    def forbid_open(*args, **kwargs):
+        raise AssertionError('Dataset discovery must not read image headers')
+    monkeypatch.setattr(tifffile, 'TiffFile', forbid_open)
     option, = list_prepared_inputs(settings, 'benchmark')
-    assert not option.ready_for_training
-    assert any('incomplete/inconsistent' in warning for warning in option.warnings)
+    assert option.readiness == PreparedReadiness.PREPROCESSED
+    assert option.ready_for_training
+    # Invalid image data is still an error when the training loader reads it.

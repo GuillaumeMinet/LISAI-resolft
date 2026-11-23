@@ -91,7 +91,7 @@ class DatasetLibraryWidget(QtWidgets.QWidget):
         browse_layout.addWidget(QtWidgets.QLabel("Prepared representations (double-click or select for details):", browse))
         self.table = QtWidgets.QTableWidget(0, 8, browse)
         self.table.setHorizontalHeaderLabels([
-            "Type / key", "Path", "Role", "Format", "Train", "Val", "Test", "Readiness"
+            "Type / key", "Path", "Role", "Format", "Train", "Val", "Test", "Preparation"
         ])
         self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
@@ -101,7 +101,7 @@ class DatasetLibraryWidget(QtWidgets.QWidget):
         self.details = QtWidgets.QPlainTextEdit(browse)
         self.details.setReadOnly(True)
         self.details.setMaximumHeight(100)
-        self.details.setPlaceholderText("Select an output to see warnings or provenance.")
+        self.details.setPlaceholderText("Select an output to see its split status.")
         browse_layout.addWidget(self.details)
 
         fields = QtWidgets.QFormLayout()
@@ -239,7 +239,7 @@ class DatasetLibraryWidget(QtWidgets.QWidget):
         if target is not None and (input_key is None or target[0] != input_key[0]):
             self.target_combo.setCurrentIndex(0)
         self.choose_button.setEnabled(not self.is_busy() and input_key is not None)
-        self.selection_status.setText("Choose a verified or legacy-ready input, optionally a matching GT.")
+        self.selection_status.setText("Choose a preprocessed input, optionally a matching GT.")
 
     def _show_row_details(self):
         rows = self.table.selectionModel().selectedRows()
@@ -250,7 +250,7 @@ class DatasetLibraryWidget(QtWidgets.QWidget):
         if opt is not None:
             self.details.setPlainText(
                 f"{opt.data_type}/{opt.output_key} · {opt.readiness.label}\n"
-                + ("\n".join(opt.warnings) or "Modern preprocessing manifest verified.")
+                + ("\n".join(opt.warnings) or "Train and validation TIFFs found.")
             )
 
     def choose(self):

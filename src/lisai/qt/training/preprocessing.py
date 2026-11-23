@@ -226,7 +226,7 @@ class DatasetPreparationWidget(QtWidgets.QWidget):
         layout.addLayout(row)
         self.options_table = QtWidgets.QTableWidget(0, 6, page)
         self.options_table.setHorizontalHeaderLabels(
-            ["Type / key", "Role", "Train", "Val", "Test", "Readiness"])
+            ["Type / key", "Role", "Train", "Val", "Test", "Preparation"])
         self.options_table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
         self.options_table.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         self.options_table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
@@ -527,7 +527,7 @@ class DatasetPreparationWidget(QtWidgets.QWidget):
                       item.readiness.label)
             for col, label in enumerate(labels):
                 cell = QtWidgets.QTableWidgetItem(label)
-                cell.setToolTip('\n'.join(item.warnings) or 'Modern preprocessing manifest verified')
+                cell.setToolTip('\n'.join(item.warnings) or 'Train and validation TIFFs found')
                 self.options_table.setItem(row, col, cell)
             key = (item.data_type, item.output_key)
             if item.ready_for_training and item.role == 'inp':
@@ -542,7 +542,7 @@ class DatasetPreparationWidget(QtWidgets.QWidget):
         source = self.input_combo.currentData()
         target = self.target_combo.currentData()
         if source is None:
-            self.status.setText("No training-ready input. Inspect readiness details (including legacy data) above.")
+            self.status.setText("No preprocessed input selected. Check train/val folders above.")
             return
         if target is not None and source[0] != target[0]:
             self.status.setText("Input and target must belong to the same data type and preprocessing run.")

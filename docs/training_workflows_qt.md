@@ -69,7 +69,7 @@ Choose **Training → Develop and Benchmark**. The reusable
 `TrainingWorkspaceWidget` has three stages:
 
 1. **Data / Dataset Library:** browse existing registered datasets, inspect
-   `Verified` and `Ready — legacy` prepared outputs, choose an input and optional
+   `Preprocessed` outputs, choose an input and optional
    matching GT. This selection remains independent of the reusable YAML.
    The separate **Create / import / prepare** page registers sources and
    performs preprocessing when explicitly requested; older valid prepared
@@ -100,7 +100,7 @@ engine and `config_train.yml` run artifact are unchanged.
 | `lisai.application.train_restore` | Preview, legacy commit, quick-preflight revalidation, restore |
 | `lisai.application.dataset_sources` | Registered benchmark sources |
 | `lisai.application.preprocessing` | Existing pipeline preflight/execution wrapper |
-| `lisai.application.prepared_data` | Verified/legacy-ready output selection |
+| `lisai.application.prepared_data` | Preprocessed output selection |
 | `lisai.application.training_setup` | In-memory effective YAML composition, mode preflight, stale selection guards |
 | `lisai.application.submissions` | Frozen, queue-compatible training submission snapshots |
 | `lisai.qt.training.quick_workflow.TrainAndRestoreWidget` | Reusable quick controls, shared session, async preview/restore |

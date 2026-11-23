@@ -130,7 +130,7 @@ def test_benchmark_preprocess_preview_and_prepared_selection(app, settings, monk
     panel.dataset_combo.setCurrentText('benchmark')
     panel.refresh_prepared()
     assert panel.input_combo.count() == 1
-    assert panel.options_table.item(0, 5).text() == 'Verified'
+    assert panel.options_table.item(0, 5).text() == 'Preprocessed'
     monkeypatch.setattr(QtWidgets.QMessageBox, 'question', lambda *a, **kw: QtWidgets.QMessageBox.Yes)
     changes = []
     panel.documentUpdated.connect(lambda: changes.append(True))

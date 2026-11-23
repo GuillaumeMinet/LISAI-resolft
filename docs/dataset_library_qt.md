@@ -3,7 +3,7 @@
 The embeddable `DatasetLibraryWidget(settings)` offers two separate areas:
 
 - **Browse existing datasets** (default): read-only source inventories,
-  prepared streams with roles, formats, split counts, exact readiness and
+  prepared streams with roles, formats, split counts, preparation status and
   warnings. Select an input and optional GT. Clicking *Use for this training
   session* emits a `PreparedTrainingSelection` value.
 - **Create / import / prepare**: reuses the existing registered-source and
@@ -32,10 +32,10 @@ validated = validate_prepared_training_selection(selection, settings=settings)
 fields = validated.training_fields()
 ```
 
-The immutable selection stores the verified representation, a registry/file
+The immutable selection stores the selected preprocessed representation, a registry/file
 inventory revision token, and the exact routing/data fields required by the
-training backend. It accepts **Verified** and **Ready — legacy** outputs;
-Incomplete inputs are rejected. Paired streams must have matching filenames
+training backend. It accepts **Preprocessed** outputs;
+Outputs without train/val TIFFs cannot be selected. Paired streams must have matching filenames
 in each split. The selection is revalidated during preview and immediately before launch (UX-5),
 including when the dataset has changed since it was selected.
 

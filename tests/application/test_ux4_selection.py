@@ -40,7 +40,7 @@ def test_pair_selection_does_not_edit_any_files(tmp_path):
     observed = {p: p.read_bytes() for p in (paths.dataset_registry_path(), *root.rglob("*.tif"))}
     selected = select_prepared_training_data(settings, "benchmark", data_type="recon",
                                              input_key="resolft", target_key="conf")
-    assert selected.readiness == PreparedReadiness.READY_LEGACY
+    assert selected.readiness == PreparedReadiness.PREPROCESSED
     assert selected.training_fields() == {
         "routing": {"data_subfolder": "preprocess/recon"},
         "data": {"dataset_name": "benchmark", "input": "resolft", "target": "conf",
@@ -82,3 +82,27 @@ def test_unready_prepared_data_cannot_be_selected(tmp_path):
     (root / "resolft" / "val" / "c.tif").unlink()
     with pytest.raises(ValueError, match="not ready"):
         select_prepared_training_data(settings, "benchmark", data_type="recon", input_key="resolft")
+
+
+def test_preprocessing_log_changes_do_not_invalidate_selection(tmp_path):
+    settings, _ = _legacy(tmp_path)
+    selected = select_prepared_training_data(
+        settings, "benchmark", data_type="recon", input_key="resolft"
+    )
+    log = Paths(settings).preprocess_log_path(dataset_name="benchmark", data_type="recon")
+    log.write_text("status: failed\ndataset_name: another_dataset\n", encoding="utf-8")
+    assert validate_prepared_training_selection(selected, settings=settings) == selected
+    log.write_text("not: [valid yaml", encoding="utf-8")
+    assert validate_prepared_training_selection(selected, settings=settings) == selected
+
+
+def test_optional_test_folder_does_not_gate_preparation(tmp_path):
+    settings, root = _legacy(tmp_path)
+    test_folder = root / "resolft" / "test"
+    test_folder.mkdir(parents=True)
+    # An optional, unusable test split does not change whether train/val
+    # were prepared. The training backend handles independent evaluation.
+    (test_folder / "broken.tif").write_bytes(b"not a tif")
+    opt, = list_prepared_inputs(settings, "benchmark")
+    assert opt.readiness == PreparedReadiness.PREPROCESSED
+    assert opt.ready_for_training
