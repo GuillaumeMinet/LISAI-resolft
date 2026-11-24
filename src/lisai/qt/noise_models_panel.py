@@ -31,9 +31,9 @@ class NoiseModelsPanel(QtWidgets.QWidget):
         header.addWidget(refresh)
         main.addLayout(header)
         explanation = QtWidgets.QLabel(
-            "Inspect workspace noise-model resources. File discovery is not a scientific "
-            "validation of the calibration. Model creation and diagnostic checking "
-            "will be added here in a later iteration.", self)
+            "Select a noise model whose GMM and normalization files are present. "
+            "This browser checks file availability only, not whether the calibration "
+            "matches your microscope and acquisition settings.", self)
         explanation.setWordWrap(True)
         main.addWidget(explanation)
         columns = QtWidgets.QHBoxLayout()
@@ -57,7 +57,7 @@ class NoiseModelsPanel(QtWidgets.QWidget):
         self.entries = {entry.name: entry for entry in list_noise_model_entries(self.settings)}
         self.list.clear()
         for name, entry in self.entries.items():
-            status = "files present — not validated" if entry.usable else "incomplete"
+            status = "Files available" if entry.usable else "Missing files"
             item = QtWidgets.QListWidgetItem(f"{name}  ·  {status}", self.list)
             item.setData(QtCore.Qt.UserRole, name)
         if previous in self.entries:
@@ -83,8 +83,7 @@ class NoiseModelsPanel(QtWidgets.QWidget):
             f"GMM model: {entry.model_path}\n  {'found' if entry.model_present else 'MISSING'}\n\n"
             f"Normalization: {entry.normalization_path}\n  "
             f"{'found' if entry.normalization_present else 'MISSING'}\n\n"
-            "Calibration status: NOT VALIDATED. Presence of these files "
-            "does not guarantee compatible camera/noise statistics."
+            f"File check: {'complete' if entry.usable else 'missing required files'}"
         )
         self.use_button.setEnabled(entry.usable)
 

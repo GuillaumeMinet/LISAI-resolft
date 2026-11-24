@@ -15,6 +15,7 @@ from lisai.qt.training_session import get_training_session
 
 from .inference_page import StandaloneInferencePage
 from .training_page import StandaloneTrainingPage
+from .workspace_preferences import remember_workspace_path
 
 
 def load_app_settings(workspace: str | Path, *, config_root: str | Path | None = None) -> Settings:
@@ -29,7 +30,7 @@ def load_app_settings(workspace: str | Path, *, config_root: str | Path | None =
 class WorkspaceSelectionDialog(QtWidgets.QDialog):
     """Explicit first-use workspace chooser; never invents a default workspace."""
 
-    def __init__(self, parent=None, *, config_root=None):
+    def __init__(self, parent=None, *, config_root=None, initial_path="", initial_error=""):
         super().__init__(parent)
         self.setWindowTitle("Select LISAI workspace")
         self.resize(650, 160)
@@ -42,12 +43,13 @@ class WorkspaceSelectionDialog(QtWidgets.QDialog):
         row = QtWidgets.QHBoxLayout()
         self.path_edit = QtWidgets.QLineEdit(self)
         self.path_edit.setPlaceholderText("Absolute path to LISAI workspace")
+        self.path_edit.setText(initial_path)
         row.addWidget(self.path_edit, 1)
         browse = QtWidgets.QPushButton("Browse…", self)
         browse.clicked.connect(self._browse)
         row.addWidget(browse)
         layout.addLayout(row)
-        self.message = QtWidgets.QLabel("", self)
+        self.message = QtWidgets.QLabel(initial_error, self)
         self.message.setWordWrap(True)
         layout.addWidget(self.message)
         actions = QtWidgets.QHBoxLayout()
@@ -221,6 +223,12 @@ class LisaiMainWindow(QtWidgets.QMainWindow):
         self.training.openRestoredRequested.connect(self._display_restored)
         self.tabs.setCurrentIndex(previous_index)
         self._refresh_header()
+        # Remember only after validation and a successful workspace transition.
+        # Preference failures must not invalidate an otherwise usable workspace.
+        try:
+            remember_workspace_path(selected.WORKSPACE_ROOT)
+        except OSError as exc:
+            self.statusBar().showMessage(str(exc), 10000)
 
     def closeEvent(self, event):
         if self._check_transition(closing=True):

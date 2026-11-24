@@ -16,6 +16,7 @@ from lisai.application import (
     submit_training_draft, validate_training_submission, training_command,
     list_usable_training_runs,
 )
+from lisai.qt.training.compact_section import CompactSection
 from lisai.qt.training.configuration_workspace import TrainingConfigurationWorkspace
 from lisai.qt.training.data_panels import (
     QuickTrainingDataWidget, BenchmarkTrainingDataWidget, QuickRestorationPanel,
@@ -41,43 +42,6 @@ def _value(mapping, *path, default=None):
             return default
         item = item.get(key)
     return item if item is not None else default
-
-
-class _SetupCard(QtWidgets.QFrame):
-    """Collapsed summary and expanded editor with explicit Change action."""
-
-    editRequested = QtCore.Signal()
-
-    def __init__(self, title, number, parent=None):
-        super().__init__(parent)
-        self.setFrameShape(QtWidgets.QFrame.StyledPanel)
-        self.setObjectName("trainingSetupCard")
-        root = QtWidgets.QVBoxLayout(self)
-        heading = QtWidgets.QHBoxLayout()
-        self.header = QtWidgets.QLabel(f"{number}  {title}", self)
-        font = self.header.font()
-        font.setBold(True)
-        font.setPointSize(max(font.pointSize(), 10))
-        self.header.setFont(font)
-        heading.addWidget(self.header)
-        heading.addStretch()
-        self.toggle = QtWidgets.QPushButton("Edit ▾", self)
-        heading.addWidget(self.toggle)
-        root.addLayout(heading)
-        self.summary = QtWidgets.QLabel("Not selected", self)
-        self.summary.setWordWrap(True)
-        root.addWidget(self.summary)
-        self.content = QtWidgets.QWidget(self)
-        self.content_layout = QtWidgets.QVBoxLayout(self.content)
-        self.content_layout.setContentsMargins(0, 4, 0, 0)
-        root.addWidget(self.content)
-        self.content.setVisible(False)
-        self.toggle.clicked.connect(self.editRequested.emit)
-
-    def set_expanded(self, expanded):
-        self.content.setVisible(bool(expanded))
-        self.summary.setVisible(not expanded)
-        self.toggle.setText("Done ▴" if expanded else "Edit ▾")
 
 
 class TrainingOverviewWidget(QtWidgets.QWidget):
@@ -120,8 +84,8 @@ class TrainingOverviewWidget(QtWidgets.QWidget):
         left = QtWidgets.QVBoxLayout(left_body)
         left.setSpacing(12)
         left_scroll.setWidget(left_body)
-        self.data_card = _SetupCard("Data", 1, left_body)
-        self.config_card = _SetupCard("Configuration", 2, left_body)
+        self.data_card = CompactSection("Data", 1, left_body)
+        self.config_card = CompactSection("Configuration", 2, left_body)
         left.addWidget(self.data_card)
         left.addWidget(self.config_card)
 
@@ -156,15 +120,8 @@ class TrainingOverviewWidget(QtWidgets.QWidget):
         else:
             self.data_widget = BenchmarkTrainingDataWidget(settings, self.data_card.content)
             self.restoration = None
-            tools = QtWidgets.QGroupBox("Dataset tools", left_body)
-            tools_layout = QtWidgets.QHBoxLayout(tools)
-            inspect = QtWidgets.QPushButton("Browse registered datasets", tools)
-            prepare = QtWidgets.QPushButton("Create / import / prepare…", tools)
-            inspect.clicked.connect(lambda: self._open_data(existing=True))
-            prepare.clicked.connect(lambda: self._open_data(existing=False))
-            tools_layout.addWidget(inspect)
-            tools_layout.addWidget(prepare)
-            left.addWidget(tools)
+            # Dataset browsing/import/preparation are already the two modes of
+            # the expanded Data section. Do not add a redundant toolbar here.
         self.data_card.content_layout.addWidget(self.data_widget)
         self.data_widget.selectionChanged.connect(self._data_changed)
         self.data_widget.busyChanged.connect(self.busyChanged.emit)
@@ -219,6 +176,7 @@ class TrainingOverviewWidget(QtWidgets.QWidget):
         launch_layout.addWidget(self.preview_text)
         self.validate_button = QtWidgets.QPushButton("Validate and preview", launch_group)
         self.start_button = QtWidgets.QPushButton("Start training", launch_group)
+        self.start_button.setObjectName("lisaiPrimaryAction")
         self.start_button.setEnabled(False)
         launch_layout.addWidget(self.validate_button)
         launch_layout.addWidget(self.start_button)
@@ -274,11 +232,6 @@ class TrainingOverviewWidget(QtWidgets.QWidget):
         if self._expanded != section:
             self.expand(section)
 
-    def _open_data(self, *, existing):
-        self.show_section("data")
-        if self.workflow == "benchmark":
-            (self.data_widget.show_existing if existing else self.data_widget.show_create)()
-
     def _show_restoration_details(self, visible):
         if self.restoration is None:
             return
@@ -321,7 +274,7 @@ class TrainingOverviewWidget(QtWidgets.QWidget):
                     + (f" · GT {selection.target_key}" if selection.target_key else " · unsupervised")
                     + f" · {selection.readiness.label}"
                     if selection else "No prepared dataset selected")
-        self.data_card.summary.setText(data)
+        self.data_card.set_summary(data)
         self.overview_data.setText("DATA\n" + data)
         document = self.configuration.document
         conf = _read_config_summary(document)
@@ -343,7 +296,7 @@ class TrainingOverviewWidget(QtWidgets.QWidget):
             method += f" · window {temporal}"
         if ratio is not None:
             method += f" · ratio {ratio}"
-        self.config_card.summary.setText(
+        self.config_card.set_summary(
             method if conf else "No configuration selected. Browse Saved, Presets, Examples or Templates.")
         self.overview_config.setText("CONFIGURATION\n" + (str(source) if conf else "Not selected"))
         self.overview_method.setText("METHOD\n" + (method if conf else "Not selected"))

@@ -5,7 +5,9 @@
 Apply `LISAI_OV_3.patch` and `LISAI_OV_4.patch`, in that order, **after OV-2**.
 The approved `LISAI_Overview_First_Training_UX_Mock.html` is the target. OV-3
 extracts host-independent data/restore controls; OV-4 puts them in the two
-training overviews. OV-5/OV-6 still own the full Jobs list and visual polish.
+training overviews. OV-5 adds a shared Jobs list and real local-session monitoring.
+The optional OV-5 ImSwitch-style patch adds QDarkStyle and compact native Qt
+sections without requiring the discarded OV-6 visual redesign.
 
 ## Native standalone app
 
@@ -13,7 +15,7 @@ Launch with `python -m lisai.app --workspace <path>` on a machine with the
 optional Qt/pyqtgraph dependencies and a Qt binding installed.
 
 The top-level app retains **Training** and **Inference**. Training now has
-**Train and Restore**, **Develop and Benchmark**, and a provisional **Jobs**
+**Train and Restore**, **Develop and Benchmark**, and a shared **Jobs**
 tab. Both workflows open collapsed, with a **Data** summary, a
 **Configuration** summary and a persistent right-hand **Training overview**
 containing validation, Start training and View Jobs. Only one section expands
@@ -59,11 +61,11 @@ Validate remains available for an explicit preview. The source YAML is not
 saved or overwritten at Start. Each preview is bound to
 its YAML, selected data and source revision and is revalidated at submission.
 
-For OV-4, the Jobs tab contains **one** `TrainingMonitorWidget` subscribed to
-**one** `TrainingSession`: real log, Stop, Force Stop and Open run folder.
-Queued-job management, multi-job list and training curves remain for OV-5;
-there is no simulated progress or queue submission. The session still executes
-at most one local training job.
+For OV-5, a single `TrainingJobsWidget` owns the one `TrainingMonitorWidget`
+and subscribes to one `TrainingSession`: real live logs, Stop, Force Stop and
+Open run folder, plus actual persisted completed runs where available. No
+queue submission or fabricated curves are shown. The local session still
+executes at most one job.
 
 ## Component map
 
@@ -74,7 +76,9 @@ at most one local training job.
 | `...QuickRestorationPanel` | Completed-run restore/retry and prediction handoff, no job log |
 | `lisai.qt.training.configuration_workspace.TrainingConfigurationWorkspace` | Source browser and unsaved scientific editor, one document |
 | `lisai.qt.training.overview.TrainingOverviewWidget` | Collapsed sections, live summary, validation and submission |
-| `lisai.app.training_page.StandaloneTrainingPage` | Host TIFF dialogs, two workflows, one provisional Jobs tab |
+| `lisai.app.training_page.StandaloneTrainingPage` | Host TIFF dialogs, two workflows, shared Jobs tab |
+| `lisai.qt.training.compact_section.CompactSection` | Compact collapsed summary / native expanded group, host-theme neutral |
+| `lisai.app.theme.install_standalone_theme` | QDarkStyle integration at standalone application boundary only |
 
 All reusable `lisai.qt` components remain independent of ImProcess and the
 standalone app; scientific operations stay in `lisai.application`.
@@ -93,5 +97,6 @@ On Windows, verify the two-editor independence, one-expanded-section behavior,
 source YAML preservation, benchmark input/GT selection, file import and quick
 snapshot creation, quick launch preflight, Stop/Force Stop in Jobs, restoration
 and Inference handoff, and workspace-switch unsaved-draft prompts for **both**
-workflows. Verify at a 1450×900 window first. OV-6 will supply focused
-styling and additional screenshot parity checks.
+workflows. Verify at a 1450×900 window first. For the ImSwitch-style OV-5 replacement, use
+`scripts/capture_ov5_imswitch_style.py` and `docs/ov5_imswitch_style.md`
+for detailed screenshot and platform checks.

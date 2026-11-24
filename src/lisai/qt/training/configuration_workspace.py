@@ -211,12 +211,12 @@ class TrainingConfigurationWorkspace(QtWidgets.QWidget):
             self.source_list.clear()
             selected = -1
             for i, entry in enumerate(self._entries):
-                name = entry.name.replace("_", " ")
-                label = f"{name}\n{entry.relative_path}"
-                item = QtWidgets.QListWidgetItem(label)
+                # The path is already a readable, unique configuration label.
+                # Repeating a display name above it wastes vertical space.
+                item = QtWidgets.QListWidgetItem(entry.relative_path)
                 item.setData(QtCore.Qt.UserRole, (entry.kind, entry.relative_path))
                 item.setToolTip(entry.description or entry.relative_path)
-                item.setSizeHint(QtCore.QSize(200, 52))
+                item.setSizeHint(QtCore.QSize(200, 30))
                 self.source_list.addItem(item)
                 if self._source_key == (entry.kind, entry.relative_path):
                     selected = i

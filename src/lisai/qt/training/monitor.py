@@ -11,6 +11,7 @@ class TrainingMonitorWidget(QtWidgets.QGroupBox):
         self.session = session
         layout = QtWidgets.QVBoxLayout(self)
         self.log = QtWidgets.QPlainTextEdit(self)
+        self.log.setObjectName("trainingMonitorLog")
         self.log.setReadOnly(True)
         self.log.document().setMaximumBlockCount(2500)
         self.log.setPlaceholderText("Training output appears here after Start…")

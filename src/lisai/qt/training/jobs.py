@@ -45,6 +45,7 @@ class TrainingJobsWidget(QtWidgets.QWidget):
         root.addWidget(self.splitter, 1)
         left = QtWidgets.QFrame(self.splitter)
         left.setObjectName("jobsListCard")
+        left.setFrameShape(QtWidgets.QFrame.StyledPanel)
         left.setMinimumWidth(240)
         left.setMaximumWidth(380)
         left_layout = QtWidgets.QVBoxLayout(left)
@@ -69,6 +70,7 @@ class TrainingJobsWidget(QtWidgets.QWidget):
 
         detail_frame = QtWidgets.QFrame(self.splitter)
         detail_frame.setObjectName("jobsDetailCard")
+        detail_frame.setFrameShape(QtWidgets.QFrame.StyledPanel)
         detail = QtWidgets.QVBoxLayout(detail_frame)
         title_line = QtWidgets.QHBoxLayout()
         info = QtWidgets.QVBoxLayout()
