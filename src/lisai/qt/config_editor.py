@@ -13,7 +13,9 @@ import yaml
 from qtpy import QtCore, QtWidgets
 
 from lisai.application import TrainingConfigDocument, list_user_training_configs
-from lisai.application.schema_editor import TASK_LABELS, training_editor_fields, update_yaml_field
+from lisai.application.schema_editor import (
+    TASK_LABELS, training_editor_fields, main_training_editor_fields, update_yaml_field,
+)
 from lisai.qt.config_sources import TrainingConfigSourceWidget
 
 
@@ -40,12 +42,13 @@ class ScientificFieldsWidget(QtWidgets.QWidget):
     fieldEdited = QtCore.Signal(object, object)
     manageNoiseModelsRequested = QtCore.Signal()
 
-    def __init__(self, settings, parent=None):
+    def __init__(self, settings, parent=None, *, main_only=False):
         super().__init__(parent)
         self.settings = settings
+        self.main_only = bool(main_only)
         self._loading = False
         outer = QtWidgets.QVBoxLayout(self)
-        header = QtWidgets.QLabel("Scientific experiment parameters")
+        header = QtWidgets.QLabel("Main training parameters" if self.main_only else "Scientific experiment parameters")
         font = header.font()
         font.setBold(True)
         header.setFont(font)
@@ -66,9 +69,11 @@ class ScientificFieldsWidget(QtWidgets.QWidget):
         self.scroll_area.setWidget(self.fields_container)
         outer.addWidget(self.scroll_area, 1)
         hint = QtWidgets.QLabel(
-            "Only common scientific and training fields are shown. "
-            "Use Raw YAML for all other parameters or to change the task. "
-            "A task change may also require compatible model/data settings."
+            ("Common task-specific settings. All other fields are available in Advanced or Raw YAML."
+             if self.main_only else
+             "Only common scientific and training fields are shown. "
+             "Use Raw YAML for all other parameters or to change the task. "
+             "A task change may also require compatible model/data settings.")
         )
         hint.setWordWrap(True)
         outer.addWidget(hint)
@@ -88,7 +93,8 @@ class ScientificFieldsWidget(QtWidgets.QWidget):
             task = _read_path(document, ("experiment", "task", "name")) or "custom"
             self.task_label.setText(f"Task: {TASK_LABELS.get(task, task)}")
             self._clear()
-            groups = training_editor_fields(self.settings, str(task))
+            groups = (main_training_editor_fields if self.main_only else training_editor_fields)(
+                self.settings, str(task))
             for group_name, fields in groups.items():
                 group = QtWidgets.QGroupBox(group_name, self)
                 form = QtWidgets.QFormLayout(group)
@@ -141,7 +147,17 @@ class ScientificFieldsWidget(QtWidgets.QWidget):
                         control.editingFinished.connect(
                             lambda c=control, path=field.path: self._edit(path, c.text()))
                     control.setToolTip(field.description or ".".join(field.path))
-                    label_text = field.title.replace("BetaKL", "βKL")
+                    main_labels = {
+                        ("experiment", "exp_name"): "Experiment name",
+                        ("training", "n_epochs"): "Epochs",
+                        ("experiment", "task", "betaKL"): "βKL",
+                        ("noise_model", "name"): "Noise model",
+                        ("experiment", "task", "upsampling_factor"): "Upsampling factor",
+                        ("experiment", "task", "temporal_window"): "Temporal window",
+                        ("experiment", "task", "sampling_ratio"): "Sampling ratio",
+                    }
+                    label_text = (main_labels.get(field.path, field.title.replace("BetaKL", "βKL"))
+                                  if self.main_only else field.title.replace("BetaKL", "βKL"))
                     if value is None and field.default is not None:
                         label_text += " (default)"
                     label = QtWidgets.QLabel(label_text, group)
@@ -180,35 +196,45 @@ class TrainingConfigEditorWidget(QtWidgets.QWidget):
     configOpened = QtCore.Signal(object)
     draftCreated = QtCore.Signal(object)
     manageNoiseModelsRequested = QtCore.Signal()
+    documentChanged = QtCore.Signal(object)
 
-    def __init__(self, settings, parent=None, *, on_saved=None, initial=None, embedded=False):
+    def __init__(self, settings, parent=None, *, on_saved=None, initial=None, embedded=False,
+                 workspace_mode=False):
         super().__init__(parent)
         self.settings = settings
         self.on_saved = on_saved
+        self.workspace_mode = bool(workspace_mode)
         self.document = TrainingConfigDocument.from_text("")
         self.dataset_selection_provider = None
         self.session_validator = None  # optional host-owned effective-setup validation
         layout = QtWidgets.QVBoxLayout(self)
-        layout.addWidget(QtWidgets.QLabel(
+        intro = QtWidgets.QLabel(
             "Edit scientific parameters first, or use Raw YAML for full control. "
-            "Packaged presets are read-only; saving a reusable YAML is optional."
-        ))
+            "Packaged presets are read-only; saving a reusable YAML is optional.")
+        intro.setVisible(not self.workspace_mode)
+        layout.addWidget(intro)
         self.source_creator = TrainingConfigSourceWidget(
             settings, self, dataset_provider=lambda: (
                 self.dataset_selection_provider() if self.dataset_selection_provider is not None else None))
         self.source_creator.draftReady.connect(self._catalog_draft)
+        self.source_creator.setVisible(not self.workspace_mode)
         layout.addWidget(self.source_creator)
         self.selector = QtWidgets.QComboBox(self)
+        self.selector.setVisible(not self.workspace_mode)
         layout.addWidget(self.selector)
         self.tabs = QtWidgets.QTabWidget(self)
+        self.main = ScientificFieldsWidget(settings, self, main_only=True) if self.workspace_mode else None
+        if self.main is not None:
+            self.main.manageNoiseModelsRequested.connect(self.manageNoiseModelsRequested.emit)
+            self.tabs.addTab(self.main, "Main parameters")
         self.guided = ScientificFieldsWidget(settings, self)
         self.guided.manageNoiseModelsRequested.connect(self.manageNoiseModelsRequested.emit)
-        self.tabs.addTab(self.guided, "Experiment parameters")
+        self.tabs.addTab(self.guided, "Advanced" if self.workspace_mode else "Experiment parameters")
         self.raw = QtWidgets.QPlainTextEdit(self)
         no_wrap = (QtWidgets.QPlainTextEdit.LineWrapMode.NoWrap
                    if hasattr(QtWidgets.QPlainTextEdit, "LineWrapMode") else QtWidgets.QPlainTextEdit.NoWrap)
         self.raw.setLineWrapMode(no_wrap)
-        self.tabs.addTab(self.raw, "Raw YAML (all parameters)")
+        self.tabs.addTab(self.raw, "Raw YAML" if self.workspace_mode else "Raw YAML (all parameters)")
         layout.addWidget(self.tabs, 1)
         self.status = QtWidgets.QLabel("Select a configuration.")
         self.status.setWordWrap(True)
@@ -225,10 +251,15 @@ class TrainingConfigEditorWidget(QtWidgets.QWidget):
         for button in (refresh, open_button, self.reload_button, validate, save, save_as, close):
             buttons.addWidget(button)
         layout.addLayout(buttons)
+        if self.workspace_mode:
+            for button in (refresh, open_button, self.reload_button, validate, save, save_as, close):
+                button.setVisible(False)
         refresh.clicked.connect(self.refresh)
         open_button.clicked.connect(self.open_selected)
         self.reload_button.clicked.connect(self.reload_guided)
         self.guided.fieldEdited.connect(self._edited_field)
+        if self.main is not None:
+            self.main.fieldEdited.connect(self._edited_field)
         self.raw.textChanged.connect(self._raw_changed)
         self.tabs.currentChanged.connect(self._tab_changed)
         validate.clicked.connect(self.validate)
@@ -236,7 +267,7 @@ class TrainingConfigEditorWidget(QtWidgets.QWidget):
         save_as.clicked.connect(lambda: self.save(as_new=True))
         close.clicked.connect(self.closeRequested.emit)
         self.refresh(initial)
-        if self.selector.count():
+        if self.selector.count() and not self.workspace_mode:
             self.open_selected()
 
     @property
@@ -253,7 +284,10 @@ class TrainingConfigEditorWidget(QtWidgets.QWidget):
         return self.document.dirty
 
     def _raw_changed(self):
-        self.document.replace_text(self.raw.toPlainText())
+        content = self.raw.toPlainText()
+        if content != self.document.yaml_text:
+            self.document.replace_text(content)
+            self.documentChanged.emit(self.document)
 
     def refresh(self, selected=None):
         previous = selected if isinstance(selected, (str, Path)) else self.selector.currentData()
@@ -282,10 +316,13 @@ class TrainingConfigEditorWidget(QtWidgets.QWidget):
         with QtCore.QSignalBlocker(self.raw):
             self.raw.setPlainText(self.document.yaml_text)
         self.refresh(self.document.save_path)
-        self.reload_guided()
         self.status.setText(str(self.current_path) if self.current_path else
                             f"Unsaved {self.document.source_kind} configuration — Save As to create a file.")
+        # Loading invalid raw YAML must leave a visible parsing error instead
+        # of replacing it with a generic source-path status message.
+        self.reload_guided()
         self.configOpened.emit(self.current_path)
+        self.documentChanged.emit(self.document)
         return True
 
     def load_path(self, value, *, confirm_discard=True) -> bool:
@@ -311,6 +348,7 @@ class TrainingConfigEditorWidget(QtWidgets.QWidget):
             self.raw.setPlainText(self.document.yaml_text)
         self.reload_guided()
         self.configOpened.emit(self.current_path)
+        self.documentChanged.emit(self.document)
 
     def load_source(self, source_ref: str, *, confirm_discard=True) -> bool:
         """Load a built-in preset/example/template as an unsaved draft."""
@@ -330,20 +368,30 @@ class TrainingConfigEditorWidget(QtWidgets.QWidget):
         try:
             self.guided.load_text(self.document.yaml_text)
             self.guided.setEnabled(True)
+            if self.main is not None:
+                self.main.load_text(self.document.yaml_text)
+                self.main.setEnabled(True)
         except Exception as error:
             self.guided._clear()
             self.guided.task_label.setText("Guided fields unavailable until YAML syntax is corrected.")
             self.guided.setEnabled(False)
+            if self.main is not None:
+                self.main._clear()
+                self.main.task_label.setText("Correct YAML syntax in Raw YAML to display Main parameters.")
+                self.main.setEnabled(False)
             self.status.setText(f"Cannot show guided fields: {error}. Raw YAML remains editable.")
 
     def _tab_changed(self, index):
-        if index == 0:
+        if index == 0 or (self.workspace_mode and index == 1):
             self.reload_guided()
 
     def _edited_field(self, path, value):
         try:
             self.document.update_field(tuple(path), value)
             self.raw.setPlainText(self.document.yaml_text)
+            # The document was already updated before QPlainTextEdit changed;
+            # _raw_changed therefore sees identical text and emits nothing.
+            self.documentChanged.emit(self.document)
             self.status.setText(f"Edited {'.'.join(path)} — validate and preview before training.")
         except Exception as error:
             self.status.setText(f"Guided edit failed: {error}. Use Raw YAML instead.")
@@ -397,6 +445,7 @@ class TrainingConfigEditorWidget(QtWidgets.QWidget):
             self.status.setText(f"Saved: {path}{suffix}" +
                                 (". " + "; ".join(warnings) if warnings else ""))
             self.configSaved.emit(path)
+            self.documentChanged.emit(self.document)
             if self.on_saved is not None:
                 self.on_saved(path)
         except Exception as error:

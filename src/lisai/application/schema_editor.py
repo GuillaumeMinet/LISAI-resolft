@@ -104,6 +104,36 @@ def training_editor_fields(settings, task_name: str) -> dict[str, tuple[EditorFi
     }
 
 
+
+# Presentation-only subset used in the overview's Main tab. These paths are
+# taken from training_editor_fields() so no new configuration schema is added.
+MAIN_TRAINING_FIELD_PATHS: frozenset[tuple[str, ...]] = frozenset({
+    ("experiment", "exp_name"),
+    ("training", "n_epochs"),
+    ("noise_model", "name"),
+    ("experiment", "task", "betaKL"),
+    ("experiment", "task", "supervised"),
+    ("experiment", "task", "sampling_ratio"),
+    ("experiment", "task", "upsampling_factor"),
+    ("experiment", "task", "temporal_window"),
+})
+
+
+def main_training_editor_fields(settings, task_name: str) -> dict[str, tuple[EditorField, ...]]:
+    """Curated task-aware Main fields backed by the existing schema descriptors.
+
+    Missing/unsupported paths are omitted; no defaults are inserted into YAML.
+    Dataset routing intentionally stays out of this tab because the training
+    setup owns data selection independently of the reusable config recipe.
+    """
+    groups = training_editor_fields(settings, task_name)
+    result = {}
+    for group, fields in groups.items():
+        chosen = tuple(f for f in fields if f.path in MAIN_TRAINING_FIELD_PATHS)
+        if chosen:
+            result[group] = chosen
+    return result
+
 def update_yaml_field(text: str, path: tuple[str, ...], value: Any) -> str:
     """Round-trip one guided edit; preserve comments/unknown keys/raw YAML.
 
@@ -136,4 +166,4 @@ def update_yaml_field(text: str, path: tuple[str, ...], value: Any) -> str:
     return out.getvalue()
 
 
-__all__ = ["EditorField", "TASK_LABELS", "TASK_FIELDS", "training_editor_fields", "update_yaml_field"]
+__all__ = ["EditorField", "TASK_LABELS", "TASK_FIELDS", "training_editor_fields", "main_training_editor_fields", "update_yaml_field"]
