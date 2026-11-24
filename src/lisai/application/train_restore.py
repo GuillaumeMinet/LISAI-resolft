@@ -33,11 +33,13 @@ _PROVENANCE_KIND = "lisai_quick_train_restore"
 @dataclass(frozen=True)
 class QuickTrainingRequest:
     snapshot_name: str
-    source_config: Path
+    source_config: Path | None = None
     experiment_name: str | None = None
     split_seed: int | None = None
     split_ratios: Mapping[str, float] | None = None
     restore_after_training: bool = True
+    config_text: str | None = None
+    source_ref: str | None = None
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,7 @@ class QuickTrainingPreflight:
     warnings: tuple[str, ...]
     workspace_root: Path
     config_root: Path
+    authored_revision: str = ""
 
 
 @dataclass(frozen=True)
@@ -120,20 +123,43 @@ def _snapshot_input(snapshot: QuickTrainingSnapshot) -> str:
     return snapshot.input_dir.relative_to(snapshot.dataset_dir).as_posix()
 
 
-def _original_yaml(source: Path, settings: Settings) -> tuple[dict, str]:
+def _training_yaml_source(
+    request: QuickTrainingRequest, settings: Settings,
+) -> tuple[dict, str, str, Path | None]:
+    """Load a quick recipe from a saved file or authoritative working YAML.
+
+    Path-only requests preserve WF-2's exact source-byte revision. A supplied
+    config_text is authoritative; source_config then serves only as provenance
+    and is independently revision-checked before launching a job.
+    """
     from lisai.config.catalog import validate_training_config_dict
     from lisai.config.io.metadata import strip_config_metadata
 
-    path = managed_training_config_path(settings, source)
-    if path.relative_to(Path(settings.TRAINING_CONFIG_DIR).resolve()).parts[0] == _GENERATED:
-        raise ValueError("Select an existing user-authored training YAML, not a generated quick config.")
-    if not path.is_file():
-        raise FileNotFoundError(f"Training configuration not found: {path}")
-    raw = path.read_bytes()
+    source: Path | None = None
+    source_revision: str | None = None
+    if request.source_config is not None:
+        source = managed_training_config_path(settings, request.source_config)
+        if source.relative_to(Path(settings.TRAINING_CONFIG_DIR).resolve()).parts[0] == _GENERATED:
+            raise ValueError("Select an existing user-authored YAML, not a generated quick config.")
+        if not source.is_file():
+            raise FileNotFoundError(f"Training configuration not found: {source}")
+        source_bytes = source.read_bytes()
+        source_revision = hashlib.sha256(source_bytes).hexdigest()
+    elif request.config_text is None:
+        raise ValueError("Supply source_config or config_text for quick training.")
+
+    if request.config_text is not None:
+        if not isinstance(request.config_text, str) or not request.config_text.strip():
+            raise ValueError("Working training configuration must be nonempty YAML text.")
+        text = request.config_text
+    else:
+        assert source is not None
+        text = source_bytes.decode("utf-8")
+    authored_revision = hashlib.sha256(text.encode("utf-8")).hexdigest()
     try:
-        loaded = yaml.safe_load(raw)
+        loaded = yaml.safe_load(text)
     except yaml.YAMLError as exc:
-        raise ValueError(f"Invalid source training YAML: {exc}") from exc
+        raise ValueError(f"Invalid training YAML: {exc}") from exc
     if not isinstance(loaded, dict):
         raise ValueError("Training configuration must be a YAML mapping.")
     body = strip_config_metadata(loaded)
@@ -144,7 +170,7 @@ def _original_yaml(source: Path, settings: Settings) -> tuple[dict, str]:
     if (body.get("model") or {}).get("architecture") != "lvae":
         raise ValueError("Train & Restore requires an LVAE model configuration.")
     validate_training_config_dict(body)
-    return body, hashlib.sha256(raw).hexdigest()
+    return body, source_revision or authored_revision, authored_revision, source
 
 
 def preview_quick_training(
@@ -168,8 +194,7 @@ def preview_quick_training(
         raise ValueError("split_seed must be a nonnegative integer.")
     if type(request.restore_after_training) is not bool:
         raise TypeError("restore_after_training must be a boolean.")
-    source = managed_training_config_path(settings, request.source_config)
-    cfg, source_revision = _original_yaml(source, settings)
+    cfg, source_revision, authored_revision, source = _training_yaml_source(request, settings)
     changes: dict[str, dict[str, Any]] = {}
     experiment = _section(cfg, "experiment")
     task = experiment.get("task")
@@ -263,8 +288,10 @@ def preview_quick_training(
         "kind": _PROVENANCE_KIND,
         "snapshot_name": snapshot.name,
         "snapshot_manifest_sha256": snapshot_rev,
-        "source_config": str(source),
-        "source_config_sha256": source_revision,
+        "source_config": str(source) if source is not None else None,
+        "source_ref": request.source_ref,
+        "source_config_sha256": source_revision if source is not None else None,
+        "authored_config_sha256": authored_revision,
         "restore_after_training": request.restore_after_training,
         "explicit_overrides": {
             **({"experiment_name": exp_name} if request.experiment_name is not None else {}),
@@ -284,11 +311,13 @@ def preview_quick_training(
         warnings=("Validation is based on separate recordings, not independent microscope specimens.",),
         workspace_root=Path(settings.WORKSPACE_ROOT).resolve(),
         config_root=Path(settings.CONFIGS_ROOT).resolve(),
+        authored_revision=authored_revision,
     )
 
 
 def validate_quick_training_preflight(
     preflight: QuickTrainingPreflight, *, settings: Settings,
+    config_text: str | None = None,
 ) -> str:
     """Revalidate a reviewed quick setup and return its frozen YAML content.
 
@@ -300,9 +329,17 @@ def validate_quick_training_preflight(
     if (preflight.workspace_root != Path(settings.WORKSPACE_ROOT).resolve()
             or preflight.config_root != Path(settings.CONFIGS_ROOT).resolve()):
         raise ValueError("Quick training preflight belongs to another workspace; preview again.")
-    source = managed_training_config_path(settings, preflight.request.source_config)
-    if not source.is_file() or _sha256(source) != preflight.source_revision:
-        raise RuntimeError("Source training YAML changed since preview; preview again.")
+    request = preflight.request
+    if request.source_config is not None:
+        source = managed_training_config_path(settings, request.source_config)
+        if not source.is_file() or _sha256(source) != preflight.source_revision:
+            raise RuntimeError("Source training YAML changed since preview; preview again.")
+    text = config_text if config_text is not None else request.config_text
+    if text is not None:
+        if hashlib.sha256(text.encode("utf-8")).hexdigest() != preflight.authored_revision:
+            raise RuntimeError("Working training configuration changed since preview; preview again.")
+    elif request.source_config is None:
+        raise RuntimeError("Quick training source text is missing; preview again.")
     snapshot = load_quick_training_snapshot(settings, preflight.request.snapshot_name)
     if _sha256(snapshot.manifest_path) != preflight.snapshot_revision:
         raise RuntimeError("Quick snapshot changed since preview; preview again.")

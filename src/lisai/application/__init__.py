@@ -25,6 +25,8 @@ from .datasets import (TrainingRecording, TrainingDatasetEntry, DatasetChangePre
                        list_training_datasets, training_recording_sources,
                        preview_dataset_change, apply_dataset_change)
 from .training_setup import (EffectiveTrainingSetup, compose_training_setup, revalidate_training_setup)
+from .setup_drafts import (TrainingSetupDraft, TrainingDraftPreview,
+                           preview_training_draft, revalidate_training_draft, submit_training_draft)
 from .submissions import (TrainingSubmission, prepare_training_submission,
                           validate_training_submission, load_training_submission)
 from .training import (
@@ -61,6 +63,8 @@ from .inference_io import (InferenceProvenance, TiffInputInfo, load_inference_ti
 
 __all__ = [
     "EffectiveTrainingSetup", "compose_training_setup", "revalidate_training_setup",
+    "TrainingSetupDraft", "TrainingDraftPreview", "preview_training_draft",
+    "revalidate_training_draft", "submit_training_draft",
     "TrainingSubmission", "prepare_training_submission", "validate_training_submission", "load_training_submission",
     "RegisteredSource", "register_training_dataset_source", "list_registered_sources",
     "PreprocessPipelineOption", "PreprocessConfigSource", "PreprocessingPreflight",
