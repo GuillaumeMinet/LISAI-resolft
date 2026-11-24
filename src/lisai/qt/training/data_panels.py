@@ -59,6 +59,7 @@ class QuickTrainingDataWidget(QtWidgets.QWidget):
         self._inputs = []
         self._selected = None
         self._worker = None
+        self._snapshot_descriptions = {}
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
         self.mode = QtWidgets.QTabWidget(self)
@@ -132,6 +133,10 @@ class QuickTrainingDataWidget(QtWidgets.QWidget):
     def selected_snapshot_name(self):
         return self._selected
 
+    @property
+    def selection_description(self):
+        return self._snapshot_descriptions.get(self._selected, self._selected or "")
+
     def is_busy(self):
         return self._worker is not None
 
@@ -178,10 +183,12 @@ class QuickTrainingDataWidget(QtWidgets.QWidget):
         previous = self.snapshot_combo.currentData()
         with QtCore.QSignalBlocker(self.snapshot_combo):
             self.snapshot_combo.clear()
+            self._snapshot_descriptions.clear()
             try:
                 for item in list_quick_snapshot_summaries(self.settings):
-                    self.snapshot_combo.addItem(
-                        f"{item.name} · {item.recording_count} TIFFs · {item.data_format}", item.name)
+                    label = f"{item.name} · {item.recording_count} TIFFs · {item.data_format}"
+                    self.snapshot_combo.addItem(label, item.name)
+                    self._snapshot_descriptions[item.name] = label
                 index = self.snapshot_combo.findData(previous)
                 if index >= 0:
                     self.snapshot_combo.setCurrentIndex(index)

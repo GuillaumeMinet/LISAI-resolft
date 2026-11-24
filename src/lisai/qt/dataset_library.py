@@ -201,7 +201,7 @@ class DatasetLibraryWidget(QtWidgets.QWidget):
                           str(opt.test_count), opt.readiness.label)
                 for col, label in enumerate(labels):
                     item = QtWidgets.QTableWidgetItem(label)
-                    item.setToolTip("\n".join(opt.warnings) or "Modern preprocessing verified")
+                    item.setToolTip("\n".join(opt.warnings) or "Train and validation TIFF files found")
                     self.table.setItem(row, col, item)
                 self.table.item(row, 0).setData(QtCore.Qt.UserRole, key)
         else:

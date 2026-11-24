@@ -69,22 +69,22 @@ def test_two_workflows_share_session_and_preserve_state(app, settings):
     benchmark = main.training.benchmark
     assert main.tabs.count() == 2
     assert quick.session is benchmark.session is main.session
-    assert benchmark.data_page.preparation.document_provider is None
-    assert benchmark.data_page.library.views.currentIndex() == 0
-    benchmark.tabs.setCurrentIndex(1)
-    quick.set_recordings([('cell_01.tif', np.ones((3, 72, 72), np.uint16)),
+    assert benchmark.data_widget.library.preparation.document_provider is None
+    assert benchmark.data_widget.library.views.currentIndex() == 0
+    benchmark.expand("config")
+    quick.data_widget.set_recordings([('cell_01.tif', np.ones((3, 72, 72), np.uint16)),
                           ('cell_02.tif', np.ones((3, 72, 72), np.uint16))])
     main.training.workflow.setCurrentIndex(1)
     main.training.workflow.setCurrentIndex(0)
-    assert quick.sources.count() == 2
-    assert benchmark.tabs.currentIndex() == 1
+    assert quick.data_widget.sources.count() == 2
+    assert benchmark._expanded == "config"
     main.close()
 
 
 def test_quick_preflight_and_config_commit(app, settings, monkeypatch):
     _known_hdn_config(settings)
     quick = TrainAndRestoreWidget(settings, session=get_training_session())
-    quick.set_recordings([('first.tif', np.ones((3, 72, 80), np.uint16)),
+    quick.data_widget.set_recordings([('first.tif', np.ones((3, 72, 80), np.uint16)),
                           ('second.tif', np.ones((3, 72, 80), np.uint16) * 2)])
     quick.refresh_configs()
     assert quick.config_combo.count() >= 1

@@ -52,12 +52,16 @@ def test_training_workflow_composition_uses_explicit_parent_keywords():
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                 and node.func.id == name]
     shell_calls = constructor_calls(shell, "StandaloneTrainingPage")
-    workspace_calls = constructor_calls(page, "TrainingWorkspaceWidget")
+    workspace_calls = constructor_calls(page, "TrainingOverviewWidget")
     assert len(shell_calls) == 2
-    assert len(workspace_calls) == 1
-    for call in (*shell_calls, *workspace_calls):
+    assert len(workspace_calls) == 2
+    for call in shell_calls:
         assert len(call.args) == 1
         assert any(kw.arg == "parent" for kw in call.keywords)
+    for call in workspace_calls:
+        assert len(call.args) == 1
+        assert any(kw.arg == "workflow" for kw in call.keywords)
+        assert any(kw.arg == "session" for kw in call.keywords)
 
 
 def test_training_qt_component_boundaries():

@@ -1,0 +1,52 @@
+"""Qt-free checks that the overview is a thin host of existing LISAI APIs."""
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2] / "src" / "lisai"
+
+
+def _imports(path):
+    tree = ast.parse((ROOT / path).read_text(encoding="utf-8"))
+    return [n.module for n in ast.walk(tree)
+            if isinstance(n, ast.ImportFrom) and n.module]
+
+
+def test_ov3_reusable_widgets_do_not_import_standalone_or_improcess():
+    imports = _imports("qt/training/data_panels.py")
+    assert not any((name == "lisai.app" or name.startswith(("lisai.app.", "improcess", "imswitch")))
+                   for name in imports)
+    text = (ROOT / "qt/training/data_panels.py").read_text()
+    for name in ("QuickTrainingDataWidget", "BenchmarkTrainingDataWidget",
+                 "QuickRestorationPanel"):
+        assert f"class {name}(" in text
+    assert "create_quick_training_snapshot" in text
+    assert "DatasetLibraryWidget" in text
+    assert "restore_quick_training" in text
+
+
+def test_ov4_only_host_owns_file_pick_and_shared_monitor():
+    overview = (ROOT / "qt/training/overview.py").read_text()
+    page = (ROOT / "app/training_page.py").read_text()
+    assert "TrainingConfigurationWorkspace" in overview
+    assert "TrainingSetupDraft" in overview
+    assert "preview_training_draft" in overview
+    assert "submit_training_draft" in overview
+    assert "TrainingMonitorWidget" not in overview
+    assert page.count("TrainingMonitorWidget(") == 1
+    assert "TrainAndRestoreWidget" not in page
+    assert "TrainingWorkspaceWidget" not in page
+    assert "QFileDialog" not in overview
+    assert "QFileDialog" in page
+    assert "get_training_session" in page
+    assert not any((name == "lisai.app" or name.startswith(("lisai.app.", "imswitch", "improcess")))
+                   for name in _imports("qt/training/overview.py"))
+
+
+def test_ov4_workspace_protects_both_independent_working_drafts():
+    shell = (ROOT / "app/main_window.py").read_text()
+    assert "self.training.configuration_workspaces" in shell
+    assert "editor.editor.save(as_new=True)" in shell
+    assert "self.training.is_busy()" in shell
+    assert "self.session.is_active()" in shell

@@ -112,7 +112,7 @@ class LisaiMainWindow(QtWidgets.QMainWindow):
         self._explicit_config_root = config_root
         self.session = get_training_session()
         self.setWindowTitle("LISAI")
-        self.resize(1180, 880)
+        self.resize(1450, 900)
         central = QtWidgets.QWidget(self)
         self.setCentralWidget(central)
         layout = QtWidgets.QVBoxLayout(central)
@@ -177,12 +177,13 @@ class LisaiMainWindow(QtWidgets.QMainWindow):
                 QtWidgets.QMessageBox.No,
             ) != QtWidgets.QMessageBox.Yes:
                 return False
-        if (self.training.editor.has_unsaved_changes and
-                self.training.editor.document.yaml_text.strip()):
+        for editor in self.training.configuration_workspaces:
+            if not editor.has_unsaved_changes:
+                continue
             decision = QtWidgets.QMessageBox.question(
                 self, "Unsaved training configuration",
-                "Save changes to the training YAML before leaving this workspace?\n"
-                "Yes = Save, No = Discard, Cancel = Stay.",
+                "A training workflow has unsaved working changes.\n"
+                "Yes = Save as reusable config, No = Discard, Cancel = Stay.",
                 (QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No |
                  QtWidgets.QMessageBox.Cancel),
                 QtWidgets.QMessageBox.Cancel,
@@ -190,9 +191,8 @@ class LisaiMainWindow(QtWidgets.QMainWindow):
             if decision == QtWidgets.QMessageBox.Cancel:
                 return False
             if decision == QtWidgets.QMessageBox.Yes:
-                self.training.editor.save(as_new=False)
-                if (self.training.editor.has_unsaved_changes and
-                self.training.editor.document.yaml_text.strip()):
+                editor.editor.save(as_new=True)
+                if editor.has_unsaved_changes:
                     return False  # save failed or was cancelled
         return True
 
