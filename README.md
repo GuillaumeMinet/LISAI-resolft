@@ -23,29 +23,37 @@ Main supported workflows:
 - experiment tracking and evaluation
 - promotion, export, installation, and reuse of trained models
 
-LISAI is driven primarily through YAML configuration files and the `lisai` command-line interface. 
+LISAI supports the `lisai` command-line interface, reusable Python APIs, and
+an optional standalone Qt desktop application. It uses explicit workspaces for
+datasets, models and runs; built-in presets are packaged with the distribution.
+The `predict(model, data, settings=...)` Python API accepts NumPy arrays and
+TIFF inputs, while `lisai apply` remains available for CLI inference.
 
-LISAI v0.1 supports explicit standalone workspaces and source-checkout developer configurations. Built-in presets are packaged with the installed distribution. M3-A isolates inference dependencies; M3-B/C introduces a promoted-model Python
-`predict(model, data, settings=...)` facade for direct NumPy arrays and TIFF
-files/directories, sharing the CLI inference computation path. The saved-run
-`lisai apply` CLI workflow remains available.
 
+## Documentation
+
+- [Documentation index](docs/README.md)
+- [Quick start](docs/quickstart.md) and [workspaces](docs/workspaces.md)
+- [Standalone training](docs/standalone_training.md): quick snapshots, benchmark data, Jobs
+- [Inference services](docs/inference_services.md) and [Qt embedding](docs/qt_embedding.md)
+- [Architecture](docs/architecture.md) and [developer tests](docs/development/testing.md)
 
 ## Getting started
 
-### Installation levels (M3-A)
+### Installation
 
 The package declares three dependency sets:
 
 ```bash
 pip install .           # Base: PyTorch inference, workspace/model management and TIFF I/O
-pip install ".[full]"  # Base plus training, preprocessing, evaluation and visualization
-pip install ".[dev]"   # Full plus tests, lint and distribution build tools
+pip install ".[full]"  # Training, preprocessing, evaluation and visualization
+pip install ".[qt]"    # Optional standalone/reusable Qt widgets (also install a Qt binding)
+pip install ".[dev]"   # Development/test tooling
 ```
 
-These commands install from a downloaded LISAI source archive or checkout; once released on a package index they become `pip install lisai`, `pip install lisai[full]`, and `pip install lisai[dev]`. The base package, CLI, and HDN/upsampling model constructors no longer require `torchvision`, Matplotlib, Pillow, `scikit-image`, or `scikit-learn`. Those extras are deferred to the specific training, visualization or evaluation operations that need them. End-to-end inference with published models remains a separate M3-D validation gate.
+These commands install from a downloaded LISAI source archive or checkout; once released on a package index they become `pip install lisai`, `pip install lisai[full]`, and `pip install lisai[dev]`. The base package, CLI, and HDN/upsampling model constructors no longer require `torchvision`, Matplotlib, Pillow, `scikit-image`, or `scikit-learn`. Those extras are deferred to the specific training, visualization or evaluation operations that need them. Published-weight inference should be validated independently on the intended hardware.
 
-On Windows with an NVIDIA GPU, install a compatible GPU-enabled PyTorch distribution according to the [official PyTorch instructions](https://pytorch.org/get-started/locally/) before installing LISAI. LISAI's metadata does not select a CUDA build; `pip` may otherwise install a CPU-only Torch variant depending on the environment and index. Windows/Python 3.10 GPU validation is a later M3-D gate and has not been completed by M3-A.
+On Windows with an NVIDIA GPU, install a compatible GPU-enabled PyTorch distribution according to the [official PyTorch instructions](https://pytorch.org/get-started/locally/) before installing LISAI. LISAI's metadata does not select a CUDA build; `pip` may otherwise install a CPU-only Torch variant depending on the environment and index. Validate GPU inference and training on the target CUDA environment.
 
 For developer/research environments, the repository also supplies Conda definitions:
 
@@ -103,7 +111,7 @@ With the default workspace config, the main data locations are:
 - inference outputs: `<workspace_root>/inference/<source_name>/<model_name>`
 
 
-### Predict directly from Python (M3-B/C)
+### Predict directly from Python
 
 ```python
 from lisai import predict, ApplyOverrides, ApplyInferenceOverrides
@@ -514,16 +522,16 @@ pytest
 
 For architecture-level changes, update the relevant docs and schemas alongside the code.
 
-### M3-D validation of published promoted models (Windows)
+### Validate published promoted models (Windows)
 
 After installing LISAI into a Windows Python 3.10 environment with a CUDA-enabled
-PyTorch build, initialize an M2 workspace and explicitly select it for the CLI.
+PyTorch build, initialize a LISAI workspace and explicitly select it for the CLI.
 The optional validation script can then download/install the two reference
 models and verify *actual checkpoint inference* without a source checkout:
 
 ```powershell
-# Use the script copied from the LISAI repository or the M3-D delivery.
-python validate_m3d_models.py --workspace E:/lisai --download --device cuda --full --report m3d-validation.json
+# From the repository root (or copy the standalone script to the target environment):
+python scripts/validate_promoted_model_inference.py --workspace E:/lisai --download --device cuda --full --report promoted-model-validation.json
 ```
 
 The reference models are `vim_denoise_hdnsup` and `vim_upsamp_5frames`.
@@ -537,6 +545,23 @@ UNet-RCAN bundles; they are not substitutes for this published-weight test.
 No source checkout is required for LISAI itself, but the standalone validation
 script must be copied into the environment where it is executed.
 
-### Optional standalone Qt application (APP-4)
+### Optional standalone Qt application
 
-Run `python -m lisai.app --workspace PATH` after installing `lisai[qt]` and a Qt binding (e.g. PySide6). It embeds the reusable Training workspace and a TIFF→model→side-by-side inference viewer. See [docs/app4_standalone.md](docs/app4_standalone.md).
+```powershell
+pip install -e ".[qt]"
+pip install PySide6
+python -m lisai.app
+# Or supply an explicit workspace for a single launch:
+python -m lisai.app --workspace E:/lisai
+```
+
+The native ImSwitch-style GUI has **Training** (Train and Restore, Develop
+and Benchmark, Jobs) and **Inference** (TIFF → model → side-by-side viewer).
+Training uses independent in-memory working YAML documents, one persistent
+launch overview and one shared local Jobs monitor. **Save As is optional**;
+Start freezes an effective YAML and does not create a queue job. The standalone
+GUI remembers the last successfully selected workspace, independently of CLI
+and developer settings.
+
+See [Standalone app](docs/standalone_app.md) and
+[Standalone training](docs/standalone_training.md).

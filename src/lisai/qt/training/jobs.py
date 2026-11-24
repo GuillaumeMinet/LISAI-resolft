@@ -1,4 +1,4 @@
-"""OV-5 shared Jobs workspace, backed only by real local session and saved runs.
+"""Shared Jobs workspace, backed only by real local session and saved runs.
 
 One TrainingMonitorWidget owns all live log subscriptions, Stop and Force Stop.
 Historical runs use on-disk logs, when present, never an illustrative history.

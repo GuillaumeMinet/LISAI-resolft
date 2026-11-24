@@ -57,7 +57,7 @@ class DatasetLibraryWidget(QtWidgets.QWidget):
     """Browse registered sources and prepared outputs, or manage them explicitly.
 
     ``selectionPicked`` publishes an immutable selection. The hosting app
-    decides whether and when to combine it with training settings (UX-5).
+    decides whether and when to combine it with an effective training setup.
     """
 
     selectionPicked = QtCore.Signal(object)
@@ -120,7 +120,7 @@ class DatasetLibraryWidget(QtWidgets.QWidget):
         browse_layout.addLayout(buttons)
         self.views.addTab(browse, "Browse existing datasets")
 
-        # Reuse WF-4 preprocessing engine/UI, but remove its legacy apply-to-YAML path.
+        # Reuse the existing preprocessing engine/UI, but remove its legacy apply-to-YAML path.
         self.preparation = DatasetPreparationWidget(settings, self.views, management_only=True)
         self.views.addTab(self.preparation, "Create / import / prepare")
         self.dataset_combo.currentIndexChanged.connect(self._refresh_dataset)

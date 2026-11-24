@@ -1,4 +1,4 @@
-"""Small M2 follow-up: open selected workspace and refresh developer editor schema."""
+"""Small Workspace follow-up: open selected workspace and refresh developer editor schema."""
 from __future__ import annotations
 
 import argparse

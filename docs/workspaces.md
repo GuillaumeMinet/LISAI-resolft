@@ -1,4 +1,4 @@
-# LISAI v0.1 — Workspaces and developer setup
+# Workspaces and developer configuration
 
 A **workspace** owns persistent data, model bundles, queues and authoritative
 `configs/workspace.yml` and `configs/data.yml` settings. The separate **writable
@@ -134,7 +134,7 @@ settings loading never automatically updates files.
 ## Older three-file global settings migration
 
 The optional `workspace migrate` command only converts older M1-style global
-configuration files. It does **not** migrate an unreleased M2 layout:
+configuration files. It does **not** migrate an intermediate pre-release layout:
 
 ```sh
 lisai workspace migrate /absolute/old/data/root \
@@ -161,4 +161,14 @@ preferences at launch but never uses that file to reselect its submitted
 workspace or config root. Later edits to preferences may therefore affect an
 unstarted job; changing the active workspace cannot redirect it. Standalone
 jobs never read workspace-local `local.yml`. No queued-job migration or runner
-scheduling redesign is included in M2.
+scheduling redesign is included in workspace configuration.
+
+## Standalone GUI workspace preference
+
+The standalone application independently remembers the last successfully
+selected workspace in platform-specific Qt `QSettings` (organization `LISAI`,
+application `Standalone`, key `workspace/last_opened`). This is **not** the CLI
+workspace setting or `LISAI_HOME`. `python -m lisai.app --workspace PATH`
+overrides the remembered GUI default for that one launch without persisting it.
+If the remembered folder becomes invalid, the chooser displays the saved path
+and a validation error. See [Standalone application](standalone_app.md).

@@ -143,7 +143,7 @@ def preview_preprocessing(
     if not validated.split.enabled:
         warnings.append("Splitting disabled: output will not have train/val folders and is not prepared-training ready.")
     if not validated.log.enabled:
-        warnings.append("Preprocess log disabled: output cannot be verified as a completed WF-3 representation.")
+        warnings.append("Preprocess log disabled: this run will not save its usual preprocessing log; prepared-data readiness depends on train/val TIFF folders, not log presence.")
     return PreprocessingPreflight(
         dataset_name=validated.dataset_name,
         pipeline=validated.pipeline, data_type=validated.data_type,

@@ -1,7 +1,7 @@
 """Reusable benchmark dataset preparation and prepared-output selection.
 
-This is a Qt view of WF-3: dataset registration, the existing PreprocessRun
-engine and explicit, revision-protected edits to TrainingConfigDocument.
+This Qt view exposes dataset registration, the existing PreprocessRun engine,
+and explicit, revision-protected edits to TrainingConfigDocument.
 No source selection or preprocessing occurs implicitly when opening a dataset.
 """
 from __future__ import annotations

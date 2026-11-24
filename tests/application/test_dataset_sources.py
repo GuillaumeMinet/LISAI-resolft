@@ -1,4 +1,4 @@
-"""WF-3: managed benchmark sources exist independently of preprocessing."""
+"""Benchmark preprocessing: managed benchmark sources exist independently of preprocessing."""
 from pathlib import Path
 
 import numpy as np

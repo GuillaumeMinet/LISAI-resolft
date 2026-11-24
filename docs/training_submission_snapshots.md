@@ -1,4 +1,4 @@
-# UX-3 / UX-5 — Shared training submission snapshots
+# Immutable training submission snapshots
 
 A **submission** freezes a validated training YAML; it is **not** a queue job.
 The public application service supports unsaved YAML text and saved YAML files:
@@ -12,7 +12,7 @@ submission = prepare_training_submission(
     source_config=original_yaml_path,  # optional provenance
 )
 plan = validate_training_submission(submission, settings=settings)
-# UX-5 passes this plan to the existing TrainingSession/QProcess.
+# The standalone passes the plan to its shared TrainingSession/QProcess.
 ```
 
 The snapshot is retained under the active runner queue root, normally
@@ -25,7 +25,7 @@ now handles `lisai_runner queue submit` and `queue submit-sweep`. The CLI still
 records its source config and creates queue records as before. Later, a queue
 adapter may accept an already-frozen submission instead of copying YAML again.
 
-The saved run's `config_train.yml` remains the resolved execution artifact.
+The saved run's `config_train.yaml` remains the resolved execution artifact.
 The submission snapshot covers **configuration bytes only**, not the dataset
 or calibrated noise-model content. Those inputs must still be validated before
 execution. Immediate submissions are retained; queue cleanup continues to own
@@ -33,13 +33,27 @@ only snapshots attached to its queue jobs.
 
 No training-engine or `TrainingConfig` model changes are introduced.
 
-## Immediate training in UX-5
+## Immediate training from the standalone application
 
 The standalone Training workspace and Train and Restore now call
 `prepare_training_submission(config_text=...)` after composing a validated
 working setup. The returned `config_path` is used with the existing
 `training_command()` and Qt `TrainingSession`. This *does not* create a
 `QueueJob`; a future queue adapter can reference the same frozen file.
-The older WF-2 `commit_quick_training()` API remains for compatibility with
+The older file-backed `commit_quick_training()` API remains for compatibility with
 previously generated `_quick` configs, but new Qt quick launches use the
 shared snapshot store.
+
+## Three configuration artifacts and provenance
+
+| Artifact | Role |
+| --- | --- |
+| Reusable user-owned YAML under `configs/training/` | Optional editable starting point, never overwritten by Start. |
+| Unique immutable `.lisai/queue/submitted_configs/` YAML | Frozen, validated effective submission (with source reference and SHA-256). |
+| Saved run's resolved `config_train.yaml` | Engine-owned record of what executed. |
+
+The frozen YAML covers the **configuration bytes**; it does not independently
+freeze all image content or calibration files. Their integrity/compatibility is
+checked separately. A source-file edit or stale selected prepared data/snapshot
+invalidates the previously reviewed preview. The queue runner can create jobs
+from submissions, but the standalone's immediate Start does not enqueue a job.

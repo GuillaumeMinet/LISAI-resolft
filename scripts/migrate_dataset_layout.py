@@ -1,6 +1,6 @@
 """Explicit one-time migration of flat legacy datasets into usage-specific folders.
 
-This is a developer utility for *dataset layout*, distinct from the M2
+This is a developer utility for *dataset layout*, distinct from the workspace-config
 ``lisai workspace migrate`` operation for workspace-global YAMLs.
 Nothing is moved on import; use ``--dry-run`` first.
 """

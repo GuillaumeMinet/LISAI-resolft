@@ -142,7 +142,7 @@ print(preview.split_counts)
 The training recordings are **not** the calibration pairs. Quick HDN training
 needs a registered training dataset with at least two independent recordings
 for train/validation splitting; see
-[quick HDN training](quick_hdn_training_integration.md).
+[quick HDN training](quick_hdn_python.md).
 The preview checks configuration compatibility but does not validate the
 scientific quality of the calibration or actually train a model.
 
@@ -166,4 +166,4 @@ For manual validation on a real dataset, inspect the generated `GMM_plot.png`,
 check that the selected intensity range is represented, ensure calibration
 and training images use matching reconstruction/normalization conventions,
 and run a short real HDN training with `noise_model_name=result.name`. See the
-[quick HDN training integration notes](quick_hdn_training_integration.md).
+[quick HDN training integration notes](quick_hdn_python.md).

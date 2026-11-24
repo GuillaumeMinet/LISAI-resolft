@@ -1,7 +1,7 @@
-"""APP-2 smoke launcher: reusable inference controls and full-page model manager.
+"""Reusable inference-controls smoke launcher: reusable inference controls and full-page model manager.
 
 Usage: python scripts/lisai_inference_qt_demo.py E:/lisai
-This does NOT execute prediction; image comparison is APP-3.
+This does NOT execute prediction; image comparison is a separate widget.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def main(argv: list[str] | None = None) -> int:
     settings = Settings.from_workspace(Path(args[0]).expanduser().resolve())
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     window = QtWidgets.QWidget()
-    window.setWindowTitle("LISAI — Reusable inference controls (APP-2 demo)")
+    window.setWindowTitle("LISAI — Reusable inference controls (demo)")
     window.resize(820, 640)
     layout = QtWidgets.QVBoxLayout(window)
     pages = QtWidgets.QStackedWidget(window)

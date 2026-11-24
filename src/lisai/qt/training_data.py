@@ -11,7 +11,7 @@ class TrainingDataWidget(QtWidgets.QWidget):
 
     datasetSelected = QtCore.Signal(str)
     selectionChanged = QtCore.Signal(object)
-    documentUpdated = QtCore.Signal()  # legacy signal; no YAML mutation in UX-4
+    documentUpdated = QtCore.Signal()  # legacy signal; selecting data does not mutate YAML
 
     def __init__(self, settings, recordings=(), parent=None):
         super().__init__(parent)

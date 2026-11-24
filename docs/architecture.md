@@ -71,6 +71,18 @@ This page describes the current production architecture under `src/lisai/**`.
 3. `lisai runs list` can display both LISAI and imported external runs, while `lisai runs open --kind external ...` can open an imported external run.
 4. External runs preserve provenance/evaluation outputs but are not valid inputs to LISAI `continue`, `apply`, `evaluate`, or promotion workflows.
 
+## Standalone application and reusable UI
+
+The optional `lisai.app` main window owns workspace selection and the
+**Training / Inference** tabs. Training has independent **Train and Restore**
+and **Develop and Benchmark** working drafts plus a single shared **Jobs**
+monitor (`TrainingSession`). A validated Start freezes effective YAML under
+the submission-snapshot store and launches the existing training backend
+without inserting a runner queue job. The reusable `lisai.qt` widgets inherit
+the host Qt style; only the standalone installs QDarkStyle. See
+[Standalone training](standalone_training.md), [Qt embedding](qt_embedding.md)
+and [Submission snapshots](training_submission_snapshots.md).
+
 ## Core Boundaries
 
 - `ResolvedExperiment` in [`src/lisai/config/models/training/root.py`](../src/lisai/config/models/training/root.py)

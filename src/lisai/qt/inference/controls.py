@@ -243,7 +243,7 @@ class InferenceControlsWidget(QtWidgets.QWidget):
         self.selectionChanged.emit()
 
     def current_values(self) -> dict:
-        """Host-neutral values using stable R4-4 ImProcess-compatible field names.
+        """Host-neutral values using stable ImProcess-compatible field names.
 
         These are *presentation* values, not a second inference configuration.
         ``inference_selection`` always performs authoritative validation.
@@ -321,7 +321,7 @@ class InferenceControlsWidget(QtWidgets.QWidget):
             self.refresh_catalog()
 
     def inference_selection(self) -> InferenceSelection:
-        """Return an APP-1 selection; no inference, model weights or file I/O."""
+        """Return an application-layer inference selection; no inference, model weights or file I/O."""
         values = self.current_values()
         identifier = values["model_name"] if values["model_source"] == "installed" else values["run_id"]
         if self._catalog_error is not None:

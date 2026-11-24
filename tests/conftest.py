@@ -28,7 +28,7 @@ def settings_factory(tmp_path):
         workspace = (data_root or tmp_path / name / "data").resolve()
         save_yaml({"infrastructure": {"data_root": str(workspace)}},
                   configs_root / "local_config.yml")
-        # M2 workspace global YAMLs exist independently of the user's configs.
+        # Workspace-level YAMLs exist independently of user experiment configurations.
         workspace_configs = workspace / "configs"
         workspace_configs.mkdir(parents=True, exist_ok=True)
         project = load_yaml(LEGACY_CONFIGS / "project_config.yml")

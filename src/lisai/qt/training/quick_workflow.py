@@ -1,7 +1,8 @@
 """Reusable Train and Restore controls, independent of TIFF dialogs and ImProcess.
 
 The host supplies recording paths (or named arrays); this widget owns a quick
-snapshot, a reviewed WF-2 config, the common TrainingSession, and restoration.
+snapshot, a reviewed quick-training configuration, the common
+TrainingSession, and restoration.
 All expensive copying, preflight and prediction occur off the GUI thread.
 """
 from __future__ import annotations

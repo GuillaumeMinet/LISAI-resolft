@@ -1,4 +1,4 @@
-"""WF-3: preprocessing orchestration delegates to the existing pipeline engine."""
+"""Benchmark preprocessing: preprocessing orchestration delegates to the existing pipeline engine."""
 import io
 from pathlib import Path
 

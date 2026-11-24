@@ -1,4 +1,4 @@
-"""WF-1: persistent, unregistered quick snapshots for direct training."""
+"""Quick snapshot: persistent, unregistered quick snapshots for direct training."""
 from __future__ import annotations
 
 import hashlib

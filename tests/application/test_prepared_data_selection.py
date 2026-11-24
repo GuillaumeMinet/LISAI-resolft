@@ -1,4 +1,4 @@
-"""WF-3 prepared output readiness and explicit YAML binding."""
+"""Benchmark preprocessing prepared output readiness and explicit YAML binding."""
 from pathlib import Path
 
 import numpy as np

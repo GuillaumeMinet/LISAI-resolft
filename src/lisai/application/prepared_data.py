@@ -382,7 +382,7 @@ class PreparedTrainingSelection:
     revision: str
 
     def training_fields(self) -> dict[str, dict[str, Any]]:
-        """Overlay for future effective training YAML (UX-5), not applied here."""
+        """Overlay fields for effective training YAML, not applied to the source here."""
         return {
             "routing": {"data_subfolder": self.data_subfolder},
             "data": {

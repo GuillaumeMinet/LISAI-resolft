@@ -1,4 +1,4 @@
-"""WF-2: headless Train & Restore workflow and run provenance."""
+"""Quick restoration: headless Train & Restore workflow and run provenance."""
 from __future__ import annotations
 
 import json

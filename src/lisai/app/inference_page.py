@@ -144,7 +144,7 @@ class StandaloneInferencePage(QtWidgets.QWidget):
         return info
 
     def show_restored_pair(self, restore_result, *, output_path=None):
-        """Display an existing WF-2 saved comparison; never rerun prediction.
+        """Display an existing quick-restoration saved comparison; never rerun prediction.
 
         Temporal correspondence is read from the authenticated restore manifest,
         not inferred from file index. Input axes come from the snapshot's
@@ -198,7 +198,7 @@ class StandaloneInferencePage(QtWidgets.QWidget):
         self._input_info = input_info
         self._prediction = np.asarray(prediction)
         self._prediction_info = info
-        self._provenance = None  # already saved by WF-2; no Save As ambiguity
+        self._provenance = None  # already saved by the restoration backend; no Save As ambiguity
         self._generation += 1
         self.source_label.setText(source.name)
         self.source_label.setToolTip(str(source))

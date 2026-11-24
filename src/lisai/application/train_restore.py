@@ -128,8 +128,8 @@ def _training_yaml_source(
 ) -> tuple[dict, str, str, Path | None]:
     """Load a quick recipe from a saved file or authoritative working YAML.
 
-    Path-only requests preserve WF-2's exact source-byte revision. A supplied
-    config_text is authoritative; source_config then serves only as provenance
+    Path-only requests preserve the file-backed source-byte revision.
+    A supplied config_text is authoritative; source_config then serves only as provenance
     and is independently revision-checked before launching a job.
     """
     from lisai.config.catalog import validate_training_config_dict
@@ -321,7 +321,7 @@ def validate_quick_training_preflight(
 ) -> str:
     """Revalidate a reviewed quick setup and return its frozen YAML content.
 
-    Used by both the legacy WF-2 generated-config API and the shared UX-3
+    Used by both the file-backed generated-config API and the shared
     submission path; it must not create files or launch a process.
     """
     if not isinstance(preflight, QuickTrainingPreflight):
@@ -424,8 +424,8 @@ def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
 def _load_quick_snapshot_for_prediction(source: Path, data_format: str):
     """Interpret QYX/IYX as time *only* for an explicitly typed quick snapshot.
 
-    APP-1's generic file-opening API remains strict: it cannot assume Q means
-    time. A WF-1 snapshot, by contrast, was created with an explicit TYX
+    The generic file-opening API remains strict: it cannot assume Q means
+    time. A quick snapshot, by contrast, was created with an explicit TYX
     selection and validated TIFF headers, so its axes are unambiguous here.
     """
     import numpy as np

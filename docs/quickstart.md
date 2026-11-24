@@ -24,7 +24,7 @@ Install the package in editable mode:
 pip install -e . --no-deps
 ```
 
-## Workspace initialization (LISAI v0.1)
+## Workspace initialization
 
 LISAI no longer creates `configs/local_config.yml` automatically or prompts
 on import. The workspace owns persistent datasets, model bundles and authoritative
@@ -240,6 +240,9 @@ lisai preprocess my_dataset
 Generic preprocess templates are shipped as read-only package resources. Dataset-specific preprocess files belong in `<config-root>/preprocess/`; the corresponding dump folders must already exist in the selected workspace. Successful preprocessing updates the workspace dataset registry.
 
 ## Where To Look Next
+
+- [Standalone GUI](standalone_app.md): training/inference interface and workspace recall
+- [Standalone training](standalone_training.md): quick training, benchmarking and Jobs
 
 - [`docs/architecture.md`](architecture.md): current module boundaries
 - [`docs/data_organization.md`](data_organization.md): path and run layout overview

@@ -1,4 +1,4 @@
-"""APP-3 viewer-only smoke test; requires PySide6/PyQt plus lisai[qt].
+"""Reusable image viewer smoke test; requires PySide6/PyQt plus lisai[qt].
 
 Run: python scripts/lisai_image_comparison_qt_demo.py
 No LISAI workspace, ImProcess, TIFF, or trained model is required.
@@ -33,7 +33,7 @@ def synthetic_images():
 def main():
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
     window = QtWidgets.QWidget()
-    window.setWindowTitle("LISAI APP-3 — Image comparison (synthetic data)")
+    window.setWindowTitle("LISAI — Image comparison (synthetic data)")
     layout = QtWidgets.QVBoxLayout(window)
     comparison = ImageComparisonWidget(window)
     layout.addWidget(comparison, 1)

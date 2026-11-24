@@ -1,4 +1,4 @@
-"""R4-A: one editable config document and separated authoring/execution rules."""
+"""Training document: one editable config document and separated authoring/execution rules."""
 from __future__ import annotations
 
 import json

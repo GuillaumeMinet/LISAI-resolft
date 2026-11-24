@@ -70,7 +70,7 @@ def _write_config(path: Path, dataset_name: str) -> None:
 
 @pytest.fixture
 def selected_single_config(settings):
-    """The M2 layout has no shipped user preprocess YAMLs; create one explicitly."""
+    """User preprocessing YAMLs are not shipped; create one explicitly."""
     for root in (settings.PREPROCESS_CONFIG_DIR,
                  settings.WORKSPACE_ROOT / "configs/preprocess"):
         root.mkdir(parents=True, exist_ok=True)

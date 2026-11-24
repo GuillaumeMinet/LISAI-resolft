@@ -17,7 +17,7 @@ def list_reusable_training_datasets(settings) -> list[dict]:
     """List registered, unprepared TIFF datasets usable by quick HDN.
 
     No data are imported or copied. Split feasibility and noise-model checks
-    remain authoritative in the L2 preparation API.
+    remain authoritative in the registered-data quick-HDN preparation API.
     """
     from lisai.data.dataset_registry import load_dataset_registry
     from lisai.infra.paths import Paths
@@ -100,7 +100,7 @@ def find_new_completed_run(settings, *, dataset_name: str, experiment_name: str,
 
 
 def list_hdn_noise_models(settings) -> list[str]:
-    """List locally available calibration directories; L2 validates contents."""
+    """List locally available calibration directories; scientific preflight validates contents."""
     from lisai.infra.paths import Paths
 
     paths = Paths(settings)
