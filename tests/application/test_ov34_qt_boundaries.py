@@ -34,7 +34,8 @@ def test_ov4_only_host_owns_file_pick_and_shared_monitor():
     assert "preview_training_draft" in overview
     assert "submit_training_draft" in overview
     assert "TrainingMonitorWidget" not in overview
-    assert page.count("TrainingMonitorWidget(") == 1
+    assert "TrainingJobsWidget(" in page
+    assert (ROOT / "qt/training/jobs.py").read_text().count("TrainingMonitorWidget(") == 1
     assert "TrainAndRestoreWidget" not in page
     assert "TrainingWorkspaceWidget" not in page
     assert "QFileDialog" not in overview

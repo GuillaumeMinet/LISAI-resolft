@@ -1,0 +1,281 @@
+"""OV-5 shared Jobs workspace, backed only by real local session and saved runs.
+
+One TrainingMonitorWidget owns all live log subscriptions, Stop and Force Stop.
+Historical runs use on-disk logs, when present, never an illustrative history.
+"""
+from __future__ import annotations
+
+from qtpy import QtCore, QtGui, QtWidgets
+
+from lisai.application.jobs import LocalTrainingJobs
+from lisai.qt.training.monitor import TrainingMonitorWidget
+
+
+class TrainingJobsWidget(QtWidgets.QWidget):
+    """Jobs page shared by both overview-first workflows."""
+
+    def __init__(self, settings, session, parent=None, *, provider=None):
+        super().__init__(parent)
+        self.settings = settings
+        self.session = session
+        self.provider = provider or LocalTrainingJobs(settings, session)
+        self.setObjectName("trainingJobsPage")
+        root = QtWidgets.QVBoxLayout(self)
+        root.setContentsMargins(8, 8, 8, 8)
+        head = QtWidgets.QHBoxLayout()
+        heading = QtWidgets.QVBoxLayout()
+        title = QtWidgets.QLabel("Jobs", self)
+        title.setObjectName("trainingPageTitle")
+        heading.addWidget(title)
+        desc = QtWidgets.QLabel(
+            "One place to monitor training started from either workflow.", self)
+        desc.setObjectName("trainingPageSubtitle")
+        heading.addWidget(desc)
+        head.addLayout(heading, 1)
+        self.backend_label = QtWidgets.QLabel("Local TrainingSession", self)
+        self.backend_label.setObjectName("trainingPill")
+        head.addWidget(self.backend_label)
+        self.details_button = QtWidgets.QPushButton("Execution details…", self)
+        self.details_button.clicked.connect(self._execution_details)
+        head.addWidget(self.details_button)
+        root.addLayout(head)
+
+        self.splitter = QtWidgets.QSplitter(QtCore.Qt.Horizontal, self)
+        self.splitter.setChildrenCollapsible(False)
+        root.addWidget(self.splitter, 1)
+        left = QtWidgets.QFrame(self.splitter)
+        left.setObjectName("jobsListCard")
+        left.setMinimumWidth(240)
+        left.setMaximumWidth(380)
+        left_layout = QtWidgets.QVBoxLayout(left)
+        left_title = QtWidgets.QLabel("Training jobs", left)
+        left_title.setObjectName("jobsPanelTitle")
+        left_layout.addWidget(left_title)
+        self.job_list = QtWidgets.QListWidget(left)
+        self.job_list.setObjectName("trainingJobList")
+        self.job_list.setSpacing(3)
+        self.job_list.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
+        left_layout.addWidget(self.job_list, 1)
+        self.catalog_message = QtWidgets.QLabel(
+            "Only the current local session and discovered completed runs appear here. "
+            "A future scheduler can use the same list.", left)
+        self.catalog_message.setObjectName("trainingHint")
+        self.catalog_message.setWordWrap(True)
+        left_layout.addWidget(self.catalog_message)
+        refresh = QtWidgets.QPushButton("Refresh completed runs", left)
+        refresh.clicked.connect(self.refresh_history)
+        left_layout.addWidget(refresh)
+        self.splitter.addWidget(left)
+
+        detail_frame = QtWidgets.QFrame(self.splitter)
+        detail_frame.setObjectName("jobsDetailCard")
+        detail = QtWidgets.QVBoxLayout(detail_frame)
+        title_line = QtWidgets.QHBoxLayout()
+        info = QtWidgets.QVBoxLayout()
+        self.title = QtWidgets.QLabel("No training jobs", detail_frame)
+        self.title.setObjectName("jobsPanelTitle")
+        info.addWidget(self.title)
+        self.subtitle = QtWidgets.QLabel("Start training from either workflow.", detail_frame)
+        self.subtitle.setObjectName("trainingHint")
+        self.subtitle.setWordWrap(True)
+        info.addWidget(self.subtitle)
+        title_line.addLayout(info, 1)
+        self.status = QtWidgets.QLabel("Idle", detail_frame)
+        self.status.setObjectName("trainingPill")
+        title_line.addWidget(self.status)
+        detail.addLayout(title_line)
+
+        attributes = QtWidgets.QHBoxLayout()
+        self.dataset = self._metric(attributes, "DATASET")
+        self.run = self._metric(attributes, "RUN")
+        self.config = self._metric(attributes, "CONFIG")
+        detail.addLayout(attributes)
+        self.message = QtWidgets.QLabel("", detail_frame)
+        self.message.setWordWrap(True)
+        self.message.setObjectName("trainingHint")
+        detail.addWidget(self.message)
+
+        actions = QtWidgets.QHBoxLayout()
+        self.folder_button = QtWidgets.QPushButton("Open run folder", detail_frame)
+        self.clear_button = QtWidgets.QPushButton("Clear finished session", detail_frame)
+        actions.addWidget(self.folder_button)
+        actions.addWidget(self.clear_button)
+        actions.addStretch(1)
+        detail.addLayout(actions)
+        self.folder_button.clicked.connect(self._open_folder)
+        self.clear_button.clicked.connect(self._clear_finished)
+
+        self.tabs = QtWidgets.QTabWidget(detail_frame)
+        self.tabs.setObjectName("trainingJobDetailTabs")
+        detail.addWidget(self.tabs, 1)
+        log_page = QtWidgets.QWidget(self.tabs)
+        log_layout = QtWidgets.QVBoxLayout(log_page)
+        log_layout.setContentsMargins(0, 10, 0, 0)
+        self.monitor = TrainingMonitorWidget(session, log_page)
+        # The Jobs page has one global Open Run Folder control. The monitor
+        # remains the sole authority for Stop / Force Stop confirmation.
+        self.monitor.folder_button.hide()
+        self.monitor.setTitle("")
+        log_layout.addWidget(self.monitor, 1)
+        self.historical_log = QtWidgets.QPlainTextEdit(log_page)
+        self.historical_log.setReadOnly(True)
+        self.historical_log.setObjectName("trainingJobLog")
+        log_layout.addWidget(self.historical_log, 1)
+        self.tabs.addTab(log_page, "Log")
+        self.tabs.addTab(self._future_panel(
+            "Training curves", "Training curves will appear when saved run metrics "
+            "are connected. No estimated or illustrative measurements are shown."),
+            "Training curves · future")
+        self.tabs.addTab(self._future_panel(
+            "Queue", "The current backend runs one local process. A queue provider "
+            "is not connected, and no queue entries are created by Start."),
+            "Queue · future")
+        self.splitter.addWidget(detail_frame)
+        self.splitter.setSizes([280, 860])
+        self.splitter.setStretchFactor(0, 0)
+        self.splitter.setStretchFactor(1, 1)
+
+        self.job_list.currentItemChanged.connect(self._selected)
+        self.session.started_new.connect(self._session_started)
+        self.session.changed.connect(self._session_changed)
+        self.session.completed.connect(self._completed)
+        self.provider.refresh()
+        self.refresh()
+
+    @staticmethod
+    def _metric(row, caption):
+        column = QtWidgets.QVBoxLayout()
+        label = QtWidgets.QLabel(caption)
+        label.setObjectName("trainingMetricLabel")
+        value = QtWidgets.QLabel("—")
+        value.setObjectName("trainingMetricValue")
+        value.setWordWrap(True)
+        value.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+        column.addWidget(label)
+        column.addWidget(value)
+        row.addLayout(column, 1)
+        return value
+
+    @staticmethod
+    def _future_panel(name, explanation):
+        panel = QtWidgets.QFrame()
+        layout = QtWidgets.QVBoxLayout(panel)
+        layout.addStretch()
+        heading = QtWidgets.QLabel(name, panel)
+        heading.setAlignment(QtCore.Qt.AlignCenter)
+        layout.addWidget(heading)
+        note = QtWidgets.QLabel(explanation, panel)
+        note.setWordWrap(True)
+        note.setAlignment(QtCore.Qt.AlignCenter)
+        note.setObjectName("trainingHint")
+        layout.addWidget(note)
+        layout.addStretch()
+        return panel
+
+    def refresh_history(self):
+        self.provider.refresh()
+        self.refresh()
+
+    def refresh(self):
+        prior = self.job_list.currentItem().data(QtCore.Qt.UserRole) if self.job_list.currentItem() else None
+        if prior is None:
+            prior = "local" if self.session.has_started else None
+        self.job_list.blockSignals(True)
+        self.job_list.clear()
+        selected_row = 0
+        for index, job in enumerate(self.provider.jobs()):
+            label = f"{job.label}\n{job.status.capitalize()} · {job.dataset or 'No dataset'}"
+            item = QtWidgets.QListWidgetItem(label)
+            item.setData(QtCore.Qt.UserRole, job.key)
+            item.setToolTip(job.message or str(job.run_dir or ""))
+            self.job_list.addItem(item)
+            if job.key == prior:
+                selected_row = index
+        if self.job_list.count():
+            self.job_list.setCurrentRow(selected_row)
+            self.provider.select(self.job_list.currentItem().data(QtCore.Qt.UserRole))
+        self.job_list.blockSignals(False)
+        self.catalog_message.setText(self.provider.catalog_error or
+            "Current local process and actual completed runs. The queue is not connected.")
+        self._render_selected()
+
+    def _selected(self, current, _previous):
+        if current is not None:
+            self.provider.select(current.data(QtCore.Qt.UserRole))
+        self._render_selected()
+
+    def _render_selected(self):
+        job = self.provider.selected_job()
+        if job is None:
+            self.title.setText("No training jobs")
+            self.subtitle.setText("Start training from either workflow.")
+            self.status.setText("Idle")
+            self.message.setText(self.provider.catalog_error or "")
+            for widget in (self.dataset, self.run, self.config):
+                widget.setText("—")
+            self.folder_button.setEnabled(False)
+            self.clear_button.setEnabled(False)
+            self.monitor.hide()
+            self.historical_log.hide()
+            return
+        self.title.setText(job.label)
+        self.subtitle.setText(f"{job.workflow or 'Local training'} · "
+                              f"{job.mode or 'training'}")
+        self.status.setText(job.status.capitalize())
+        self.status.setProperty("jobStatus", job.status)
+        self.status.style().unpolish(self.status)
+        self.status.style().polish(self.status)
+        self.dataset.setText(job.dataset or "—")
+        self.run.setText(job.run_id or (str(job.run_dir) if job.run_dir else "Pending run discovery"))
+        self.run.setToolTip(str(job.run_dir or ""))
+        self.config.setText(job.config or "Saved run")
+        self.message.setText(job.message)
+        self.folder_button.setEnabled(self.provider.open_run_folder(job) is not None)
+        self.clear_button.setEnabled(job.is_local and self.session.has_started
+                                     and not self.session.is_active())
+        self.monitor.setVisible(job.is_local)
+        self.historical_log.setVisible(not job.is_local)
+        if not job.is_local:
+            try:
+                log = self.provider.log(job)
+                self.historical_log.setPlainText(log if log is not None else
+                                                 "Log not available for this saved run.")
+            except (OSError, UnicodeError) as exc:
+                self.historical_log.setPlainText(f"Could not read saved log: {exc}")
+
+    def _session_started(self):
+        self.provider._selected = "local"
+        self.refresh()
+
+    def _session_changed(self):
+        # The log is updated only by the monitor's one log_appended subscription.
+        # Refresh labels/status without scanning the run catalog or duplicating log.
+        self.refresh()
+
+    def _completed(self, _run_id):
+        self.refresh_history()
+
+    def _clear_finished(self):
+        job = self.provider.selected_job()
+        if job is None or not job.is_local or self.session.is_active():
+            return
+        self.session.reset_for_new_training()
+        self.refresh_history()
+
+    def _open_folder(self):
+        job = self.provider.selected_job()
+        if job is None:
+            return
+        folder = self.provider.open_run_folder(job)
+        if folder is not None:
+            QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(folder)))
+
+    def _execution_details(self):
+        QtWidgets.QMessageBox.information(
+            self, "Local training backend",
+            "LISAI uses one QProcess TrainingSession shared by both training workflows.\n"
+            "Start freezes the effective YAML in submitted_configs; it does not create "
+            "a scheduler queue job. Saved completed runs are read from the workspace.")
+
+
+__all__ = ["TrainingJobsWidget"]

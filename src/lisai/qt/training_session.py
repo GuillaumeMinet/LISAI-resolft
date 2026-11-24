@@ -34,6 +34,8 @@ class TrainingSession(QtCore.QObject):
         self.workspace = None
         self.plan = None
         self.launch_request = None
+        self.workflow_origin = None
+        self.submission_id = None
         self.run_ids_before = set()
         self.log_text = ""
         self.stop_requested = False
@@ -57,7 +59,8 @@ class TrainingSession(QtCore.QObject):
         if output:
             self.append_log(output)
 
-    def start(self, *, settings, plan, command, run_ids_before, run_dir, on_completed=None):
+    def start(self, *, settings, plan, command, run_ids_before, run_dir, on_completed=None,
+              workflow_origin=None):
         if self.is_active():
             raise RuntimeError("A training process is already running.")
         if not command:
@@ -70,6 +73,9 @@ class TrainingSession(QtCore.QObject):
             config_root=Path(settings.CONFIGS_ROOT).resolve(),
             mode=str(plan.mode),
         )
+        self.workflow_origin = workflow_origin
+        self.submission_id = (Path(plan.config_path).stem
+                              if Path(plan.config_path).parent.name == "submitted_configs" else None)
         self.run_ids_before = set(run_ids_before)
         self.run_dir = Path(run_dir) if run_dir is not None else None
         self.run_id = None
@@ -106,6 +112,8 @@ class TrainingSession(QtCore.QObject):
         self.has_started = False
         self.plan = None
         self.launch_request = None
+        self.workflow_origin = None
+        self.submission_id = None
         self.run_dir = None
         self.run_id = None
         self.exit_code = None

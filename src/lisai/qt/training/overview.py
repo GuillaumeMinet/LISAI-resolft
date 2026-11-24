@@ -425,7 +425,7 @@ class TrainingOverviewWidget(QtWidgets.QWidget):
             self.session.start(
                 settings=self.settings, plan=plan, command=command,
                 run_ids_before=run_ids_before, run_dir=plan.run_dir,
-                on_completed=callback,
+                on_completed=callback, workflow_origin=self.workflow,
             )
             self._preview = None
             self.validation.setText(
