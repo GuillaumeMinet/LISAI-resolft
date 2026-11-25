@@ -94,6 +94,60 @@ def test_sorted_pairing_natural_order_and_unmatched_does_not_block(tmp_path):
         accept_pairs(plan, {refs[0]: obs[0], refs[1]: obs[0]})
 
 
+
+def test_multiple_explicit_tiffs_exact_and_partial_pairing(tmp_path):
+    a, b = _images()
+    reference = [
+        _write(tmp_path / "ref", "cell_10.tif", a[0]),
+        _write(tmp_path / "ref", "cell_2.tif", a[0]),
+    ]
+    observation = [
+        _write(tmp_path / "noisy", "cell_2.tiff", b[0]),
+        _write(tmp_path / "noisy", "cell_10.tif", b[0]),
+    ]
+    plan = plan_tiff_pairs(reference, observation, strategy="exact")
+    assert [(p.reference.stem, p.observation.stem) for p in plan.proposals] == [
+        ("cell_2", "cell_2"), ("cell_10", "cell_10")]
+    assert len(accept_pairs(plan, {p.reference: p.observation for p in plan.proposals})) == 2
+    assert plan.display_name(reference[0], reference=True) == "cell_10.tif"
+
+    role_named = [
+        _write(tmp_path / "noisy", "cell_2_noisy.tif", b[0]),
+        _write(tmp_path / "noisy", "cell_10_obs.tif", b[0]),
+    ]
+    partial = plan_tiff_pairs(reference, role_named, strategy="partial")
+    assert [p.observation.stem for p in partial.proposals] == [
+        "cell_2_noisy", "cell_10_obs"]
+
+
+def test_multi_file_selection_name_sorting_and_unmatched(tmp_path):
+    a, b = _images()
+    refs = [_write(tmp_path, f"ref{n}.tif", a[0]) for n in (10, 1, 2)]
+    obs = [_write(tmp_path, f"obs{n}.tif", b[0]) for n in (20, 3)]
+    plan = plan_tiff_pairs(refs, obs, strategy="name_sorting")
+    assert [p.reference.name for p in plan.proposals] == ["ref1.tif", "ref2.tif", "ref10.tif"]
+    assert [p.observation.name if p.observation else None for p in plan.proposals] == [
+        "obs3.tif", "obs20.tif", None]
+    assert len(accept_pairs(plan, {p.reference: p.observation for p in plan.proposals})) == 2
+
+
+def test_multi_file_selection_rejects_duplicate_and_non_tiff_files(tmp_path):
+    a, _ = _images()
+    ref = _write(tmp_path, "cell.tif", a[0])
+    with pytest.raises(ValueError, match="more than once"):
+        discover_tiffs([ref, ref])
+    with pytest.raises(ValueError, match="at least one"):
+        discover_tiffs([])
+    bad = tmp_path / "not_a_tiff.txt"
+    bad.write_text("text", encoding="utf-8")
+    with pytest.raises(ValueError, match="existing TIFF"):
+        discover_tiffs([bad])
+    # File-list sources can also be paired against a folder.
+    noisy = _write(tmp_path / "obs", "cell.tif", a[0])
+    plan = plan_tiff_pairs([ref], tmp_path / "obs")
+    assert plan.proposals[0].observation == noisy
+
+
 def test_invalid_sources_and_shapes_fail_without_scientific_quality_gates(tmp_path):
     with pytest.raises(FileNotFoundError):
         discover_tiffs(tmp_path / "absent")

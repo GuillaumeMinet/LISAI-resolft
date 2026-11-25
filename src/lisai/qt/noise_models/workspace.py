@@ -5,7 +5,13 @@ GMM fitting and model publication remain separately staged for NM-3.
 """
 from __future__ import annotations
 
+import json
+
 from qtpy import QtCore, QtWidgets
+
+from lisai.application.noise_calibration import (
+    create_legacy_metadata, legacy_metadata_preview,
+)
 
 from lisai.qt.noise_models_panel import NoiseModelsPanel
 from lisai.qt.training.compact_section import CompactSection
@@ -113,6 +119,11 @@ class NoiseModelsWorkspace(QtWidgets.QWidget):
         browse_layout.setContentsMargins(0, 0, 0, 0)
         self.browser = NoiseModelsPanel(settings, browse, show_back=False, selection_enabled=False)
         browse_layout.addWidget(self.browser, 1)
+        self.legacy_metadata_button = QtWidgets.QPushButton("Generate metadata from legacy info…", browse)
+        self.legacy_metadata_button.clicked.connect(self._generate_legacy_metadata)
+        browse_layout.addWidget(self.legacy_metadata_button)
+        self.browser.list.currentItemChanged.connect(self._update_legacy_button)
+        self._update_legacy_button()
         self.request_banner = QtWidgets.QLabel("", browse)
         self.request_banner.setWordWrap(True)
         self.request_banner.setVisible(False)
@@ -128,8 +139,57 @@ class NoiseModelsWorkspace(QtWidgets.QWidget):
         # compatibility and avoids a module import cycle.
         from .creation import NoiseModelCreator
         self.creator = NoiseModelCreator(self.mode_tabs)
+        self.creator.settings = settings
+        self.creator.modelSaved.connect(self._model_saved)
         self.mode_tabs.addTab(self.creator, "Create new model")
         self.clear_request_context()
+
+    def _update_legacy_button(self, *_):
+        entry = self.browser.entries.get(self.browser.selected_name)
+        self.legacy_metadata_button.setEnabled(bool(
+            entry and (entry.directory / "info.txt").is_file()
+            and not (entry.directory / "calibration.json").exists()
+        ))
+
+    def _generate_legacy_metadata(self):
+        entry = self.browser.entries.get(self.browser.selected_name)
+        if entry is None:
+            return
+        try:
+            metadata = legacy_metadata_preview(entry.directory)
+        except (OSError, UnicodeError, ValueError) as exc:
+            QtWidgets.QMessageBox.warning(self, "Cannot read legacy metadata", str(exc))
+            return
+        if not metadata.get("recovered"):
+            QtWidgets.QMessageBox.information(
+                self, "No metadata recovered", "info.txt contains no recognized metadata fields."
+            )
+            return
+        dialog = QtWidgets.QMessageBox(self)
+        dialog.setWindowTitle("Generate legacy metadata?")
+        dialog.setText("Only fields recoverable from info.txt will be saved; GMM parameters remain unchanged.")
+        dialog.setDetailedText(json.dumps(metadata, indent=2))
+        dialog.setStandardButtons(QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No)
+        dialog.setDefaultButton(QtWidgets.QMessageBox.No)
+        if dialog.exec_() != QtWidgets.QMessageBox.Yes:
+            return
+        try:
+            create_legacy_metadata(entry.directory)
+        except (OSError, ValueError) as exc:
+            QtWidgets.QMessageBox.warning(self, "Cannot generate metadata", str(exc))
+            return
+        self.browser.refresh()
+        self._update_legacy_button()
+
+    def _model_saved(self, name: str):
+        self.browser.refresh()
+        for index in range(self.browser.list.count()):
+            item = self.browser.list.item(index)
+            if item.data(QtCore.Qt.UserRole) == name:
+                self.browser.list.setCurrentRow(index)
+                break
+        self.mode_tabs.setCurrentIndex(0)
+        self._update_legacy_button()
 
     def clear_request_context(self) -> None:
         self._request_label = None
@@ -163,6 +223,7 @@ class NoiseModelsWorkspace(QtWidgets.QWidget):
     def set_settings(self, settings) -> None:
         # Reject an unsafe transition before changing the browser's workspace.
         self.creator.discard_session()
+        self.creator.settings = settings
         self.settings = settings
         self.browser.set_settings(settings)
         self.clear_request_context()

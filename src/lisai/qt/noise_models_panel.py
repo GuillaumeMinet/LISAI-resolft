@@ -9,34 +9,8 @@ from qtpy import QtCore, QtGui, QtWidgets
 from lisai.application.noise_models import list_noise_model_entries
 
 
-class _PlotPreview(QtWidgets.QLabel):
-    """Saved PNG preview without a matplotlib or ImProcess dependency."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._image = QtGui.QPixmap()
-        self.setMinimumHeight(170)
-        self.setAlignment(QtCore.Qt.AlignCenter)
-        self.setWordWrap(True)
-        self.setText("No saved GMM plot. Interactive diagnostics are planned for a later step.")
-
-    def set_model_directory(self, directory: Path | None) -> None:
-        path = directory / "GMM_plot.png" if directory else None
-        self._image = QtGui.QPixmap(str(path)) if path and path.is_file() else QtGui.QPixmap()
-        self._render()
-
-    def _render(self) -> None:
-        if self._image.isNull():
-            self.clear()
-            self.setText("No saved GMM plot. Interactive diagnostics are planned for a later step.")
-            return
-        self.setPixmap(self._image.scaled(
-            max(self.width() - 8, 40), max(self.height() - 8, 40),
-            QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation))
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._render()
+# Kept independent of the standalone app: this widget is also embedded by
+# the ImProcess plugin, which may supply a different Qt application theme.
 
 
 class NoiseModelsPanel(QtWidgets.QWidget):
@@ -82,12 +56,22 @@ class NoiseModelsPanel(QtWidgets.QWidget):
         right = QtWidgets.QWidget(columns)
         right_layout = QtWidgets.QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
-        self.details = QtWidgets.QPlainTextEdit(right)
+        # Vertically resize the *whole* diagnostics area against model info,
+        # without introducing a divider between the two graphs themselves.
+        self.details_splitter = QtWidgets.QSplitter(QtCore.Qt.Vertical, right)
+        self.details_splitter.setChildrenCollapsible(False)
+        self.details = QtWidgets.QPlainTextEdit(self.details_splitter)
         self.details.setReadOnly(True)
         self.details.setPlaceholderText("Select a noise model to inspect its files.")
-        right_layout.addWidget(self.details, 1)
-        self.plot_preview = _PlotPreview(right)
-        right_layout.addWidget(self.plot_preview, 2)
+        self.details.setMinimumHeight(75)
+        self.details_splitter.addWidget(self.details)
+        from lisai.qt.noise_models.diagnostics import NoiseDiagnosticsViewer
+        self.plot_preview = NoiseDiagnosticsViewer(self.details_splitter)
+        self.details_splitter.addWidget(self.plot_preview)
+        self.details_splitter.setStretchFactor(0, 1)
+        self.details_splitter.setStretchFactor(1, 3)
+        self.details_splitter.setSizes([140, 460])
+        right_layout.addWidget(self.details_splitter, 1)
         columns.addWidget(right)
         columns.setSizes([300, 650])
         main.addWidget(columns, 1)

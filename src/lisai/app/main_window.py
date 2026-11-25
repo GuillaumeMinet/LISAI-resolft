@@ -214,13 +214,13 @@ class LisaiMainWindow(QtWidgets.QMainWindow):
         if creator.is_busy() or creator.preview_busy():
             QtWidgets.QMessageBox.information(
                 self, "Noise calibration active",
-                "Stop histogram creation or finish the TIFF preview before "
+                "Stop noise calibration or finish the TIFF preview before "
                 + ("closing LISAI." if closing else "changing workspaces."),
             )
             return False
         if creator.has_unsaved_results and QtWidgets.QMessageBox.question(
             self, "Unsaved noise calibration",
-            "The noise-model creation session has an unsaved histogram. "
+            "The noise-model creation session has unsaved histogram/GMM results. "
             "Discard it and " + ("close LISAI?" if closing else "change workspaces?"),
             QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
             QtWidgets.QMessageBox.No,

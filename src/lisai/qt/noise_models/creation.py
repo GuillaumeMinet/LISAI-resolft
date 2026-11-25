@@ -1,8 +1,8 @@
-"""NM-2 paired-TIFF and histogram editor; no calibration is published here.
+"""Reusable three-step paired-TIFF noise calibration editor.
 
-The numerical pipeline is in lisai.application.noise_calibration. Heavy TIFF
-loading and histogram creation never run on the GUI thread; a QProcess handles
-histogram computation so this widget can be embedded in other Qt hosts.
+Histogram and GMM operations run in private local subprocesses; only an
+explicit final Save publishes a complete model in the selected workspace.
+No dependency on the standalone LISAI application or ImProcess host.
 """
 from __future__ import annotations
 
@@ -13,96 +13,16 @@ from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
-from qtpy import QtCore, QtGui, QtWidgets
+from qtpy import QtCore, QtWidgets
 
 from lisai.application.noise_calibration import (
-    HistogramOptions, ImagePair, accept_pairs, load_pair_images, plan_tiff_pairs,
+    GMMOptions, HistogramOptions, ImagePair, accept_pairs, load_pair_images, plan_tiff_pairs,
 )
 from .workspace import NoiseModelCreationShell
+from .diagnostics import NoiseDiagnosticsViewer, GMMProgressView
 
 
-class _ZoomView(QtWidgets.QGraphicsView):
-    """Scroll-wheel zoom while keeping independent image contrast."""
-
-    def wheelEvent(self, event):
-        scale = 1.15 if event.angleDelta().y() > 0 else 1 / 1.15
-        self.scale(scale, scale)
-        event.accept()
-
-
-class _ArrayView(QtWidgets.QWidget):
-    """Simple real-data image viewer with independent contrast and wheel zoom."""
-
-    def __init__(self, title: str, parent=None):
-        super().__init__(parent)
-        self._array = None
-        body = QtWidgets.QVBoxLayout(self)
-        body.setContentsMargins(0, 0, 0, 0)
-        body.addWidget(QtWidgets.QLabel(title, self))
-        self.view = _ZoomView(self)
-        self.scene = QtWidgets.QGraphicsScene(self.view)
-        self.view.setScene(self.scene)
-        self.pixmap_item = self.scene.addPixmap(QtGui.QPixmap())
-        self.view.setRenderHint(QtGui.QPainter.SmoothPixmapTransform)
-        self.view.setMinimumSize(135, 170)
-        body.addWidget(self.view, 1)
-        controls = QtWidgets.QHBoxLayout()
-        self.auto_contrast = QtWidgets.QCheckBox("Auto contrast", self)
-        self.auto_contrast.setChecked(True)
-        controls.addWidget(self.auto_contrast)
-        self.min_level = QtWidgets.QDoubleSpinBox(self)
-        self.max_level = QtWidgets.QDoubleSpinBox(self)
-        for spin in (self.min_level, self.max_level):
-            spin.setRange(-1e12, 1e12)
-            spin.setDecimals(3)
-            spin.setMaximumWidth(100)
-            spin.setEnabled(False)
-            controls.addWidget(spin)
-        body.addLayout(controls)
-        self.auto_contrast.toggled.connect(self._change_auto)
-        self.min_level.valueChanged.connect(self._render)
-        self.max_level.valueChanged.connect(self._render)
-
-    def clear(self):
-        self._array = None
-        self.pixmap_item.setPixmap(QtGui.QPixmap())
-
-    def _change_auto(self, checked):
-        self.min_level.setEnabled(not checked)
-        self.max_level.setEnabled(not checked)
-        self._render()
-
-    def set_array(self, array: np.ndarray) -> None:
-        self._array = np.asarray(array)
-        finite = self._array[np.isfinite(self._array)]
-        lo, hi = (float(np.min(finite)), float(np.max(finite))) if finite.size else (0.0, 1.0)
-        self.min_level.blockSignals(True)
-        self.max_level.blockSignals(True)
-        self.min_level.setValue(lo)
-        self.max_level.setValue(hi)
-        self.min_level.blockSignals(False)
-        self.max_level.blockSignals(False)
-        self._render()
-        self.view.fitInView(self.pixmap_item, QtCore.Qt.KeepAspectRatio)
-
-    def _render(self, *_):
-        if self._array is None:
-            return
-        arr = self._array.astype(np.float64, copy=False)
-        finite = arr[np.isfinite(arr)]
-        if self.auto_contrast.isChecked() and finite.size:
-            lo, hi = np.percentile(finite, [1, 99])
-        else:
-            lo, hi = self.min_level.value(), self.max_level.value()
-        span = max(float(hi - lo), 1e-12)
-        pixels = (np.clip(np.nan_to_num((arr - lo) / span, nan=0, posinf=1, neginf=0),
-                          0, 1) * 255).astype(np.uint8)
-        pixels = np.ascontiguousarray(pixels)
-        height, width = pixels.shape
-        qimage = QtGui.QImage(pixels.data, width, height, pixels.strides[0],
-                              QtGui.QImage.Format_Grayscale8).copy()
-        self.pixmap_item.setPixmap(QtGui.QPixmap.fromImage(qimage))
-        self.scene.setSceneRect(self.pixmap_item.boundingRect())
+from .image_view import ArrayImageView as _ArrayView
 
 
 class _PreviewWorker(QtCore.QThread):
@@ -121,15 +41,34 @@ class _PreviewWorker(QtCore.QThread):
             self.failed.emit(str(exc))
 
 
+class _NoWheelComboBox(QtWidgets.QComboBox):
+    """Prevent accidental correspondence changes during table scrolling."""
+
+    def wheelEvent(self, event):
+        if self.view().isVisible():
+            super().wheelEvent(event)  # Normal browsing with the popup open.
+        else:
+            event.ignore()  # Scrolling the table must not silently change a pair.
+
+
 class NoiseModelCreator(NoiseModelCreationShell):
-    """Three-stage creation editor; NM-2 implements only stages 1 and 2.
+    """Three-stage creation editor; stages never publish without explicit Save.
 
     ``histogram_result`` is an unsaved in-memory result. ``is_busy`` and
     ``has_unsaved_results`` allow any host to implement close/switch safeguards.
     """
 
+    modelSaved = QtCore.Signal(str)
+
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.settings = None
+        self.fit_result = None
+        self.fit_options_used = None
+        self.fit_outdated = False
+        self._histogram_saved = False
+        self._fit_saved = False
+        self._worker_kind = None
         self.pairing_plan = None
         self.accepted_pairs: tuple[ImagePair, ...] = ()
         self.histogram_result = None
@@ -142,6 +81,7 @@ class NoiseModelCreator(NoiseModelCreationShell):
         self._preview_pending = False
         self._build_data_form()
         self._build_histogram_form()
+        self._build_fit_form()
 
     def _replace_section_message(self, index: int):
         layout = self.sections[index].content_layout
@@ -163,15 +103,17 @@ class NoiseModelCreator(NoiseModelCreationShell):
         parent = self.sections[0].content
         layout = self._replace_section_message(0)
         self.paths = []
+        self._selected_files = {}  # Multi-file dialog selections, keyed by editor.
         self.source_buttons = []
         for label in ("Reference (high SNR)", "Noisy observation"):
             group = QtWidgets.QGroupBox(label, parent)
             row = QtWidgets.QHBoxLayout(group)
             edit = QtWidgets.QLineEdit(group)
-            edit.setPlaceholderText("Choose a TIFF file or folder")
+            edit.setPlaceholderText("Choose TIFF files or a folder")
+            edit.textEdited.connect(lambda _text, e=edit: self._source_edited(e))
             edit.textChanged.connect(self._input_changed)
             row.addWidget(edit, 1)
-            file_button = QtWidgets.QPushButton("File…", group)
+            file_button = QtWidgets.QPushButton("Files…", group)
             folder_button = QtWidgets.QPushButton("Folder…", group)
             file_button.clicked.connect(lambda _, e=edit: self._choose_file(e))
             folder_button.clicked.connect(lambda _, e=edit: self._choose_folder(e))
@@ -193,10 +135,11 @@ class NoiseModelCreator(NoiseModelCreationShell):
         self.review_button = QtWidgets.QPushButton("Review correspondences", parent)
         self.review_button.clicked.connect(self.review_pairs)
         layout.addWidget(self.review_button)
-        self.pair_table = QtWidgets.QTableWidget(0, 3, parent)
-        self.pair_table.setHorizontalHeaderLabels(["Reference", "Observation (editable)", "Proposal"])
+        self.pair_table = QtWidgets.QTableWidget(0, 2, parent)
+        self.pair_table.setHorizontalHeaderLabels(["Reference", "Observation (editable)"])
         self.pair_table.verticalHeader().setVisible(False)
         self.pair_table.horizontalHeader().setStretchLastSection(True)
+        self.pair_table.setColumnWidth(0, 200)
         self.pair_table.setMinimumHeight(145)
         layout.addWidget(self.pair_table)
         self.pair_info = QtWidgets.QLabel("Choose sources and review their pairing.", parent)
@@ -304,27 +247,307 @@ class NoiseModelCreator(NoiseModelCreationShell):
         layout.addWidget(self.hist_status)
 
         viewer = self._replace_viewer_message(1)
-        self.histogram_view = _ArrayView("Conditional histogram · reference intensity versus observation", self)
-        self.histogram_view.auto_contrast.setChecked(True)
-        viewer.addWidget(self.histogram_view, 1)
-        self.histogram_info = QtWidgets.QLabel("No histogram computed", self)
+        # Resize the complete plotting area relative to the status/log panel.
+        # The heatmap and selected-bin plot remain equal-width neighbours.
+        self.histogram_splitter = QtWidgets.QSplitter(QtCore.Qt.Vertical, self)
+        self.histogram_splitter.setChildrenCollapsible(False)
+        self.histogram_view = NoiseDiagnosticsViewer(self.histogram_splitter)
+        self.histogram_splitter.addWidget(self.histogram_view)
+        histogram_footer = QtWidgets.QWidget(self.histogram_splitter)
+        footer_layout = QtWidgets.QVBoxLayout(histogram_footer)
+        footer_layout.setContentsMargins(0, 0, 0, 0)
+        footer_layout.setSpacing(2)
+        self.histogram_info = QtWidgets.QLabel("No histogram computed", histogram_footer)
         self.histogram_info.setWordWrap(True)
-        viewer.addWidget(self.histogram_info)
-        self.hist_log = QtWidgets.QPlainTextEdit(self)
+        footer_layout.addWidget(self.histogram_info)
+        self.hist_log = QtWidgets.QPlainTextEdit(histogram_footer)
         self.hist_log.setReadOnly(True)
-        self.hist_log.setMaximumHeight(115)
-        viewer.addWidget(self.hist_log)
+        self.hist_log.setMinimumHeight(55)
+        footer_layout.addWidget(self.hist_log, 1)
+        self.histogram_splitter.addWidget(histogram_footer)
+        self.histogram_splitter.setStretchFactor(0, 3)
+        self.histogram_splitter.setStretchFactor(1, 1)
+        self.histogram_splitter.setSizes([440, 110])
+        viewer.addWidget(self.histogram_splitter, 1)
+
+    def _build_fit_form(self):
+        parent = self.sections[2].content
+        layout = self._replace_section_message(2)
+        defaults = GMMOptions()
+        form = QtWidgets.QFormLayout()
+        self.fit_controls = {}
+        for label, key, minimum, maximum in (
+            ("Gaussians", "gmm_n_gaussian", 1, 64),
+            ("Polynomial coefficients", "gmm_n_coeff", 2, 64),
+            ("Epochs", "gmm_n_epochs", 2, 1000000),
+            ("Batch size", "gmm_batch_size", 1, 100000000),
+            ("Diagnostic signal points", "gmm_plot_points", 1, 128),
+        ):
+            control = QtWidgets.QSpinBox(parent)
+            control.setRange(minimum, maximum)
+            control.setValue(getattr(defaults, key))
+            form.addRow(label, control)
+            self.fit_controls[key] = control
+        for label, key, minimum, maximum, decimals in (
+            ("Learning rate", "gmm_learning_rate", 0.000001, 100.0, 6),
+            ("Minimum sigma", "gmm_min_sigma", 0.000001, 100000.0, 5),
+        ):
+            control = QtWidgets.QDoubleSpinBox(parent)
+            control.setRange(minimum, maximum)
+            control.setDecimals(decimals)
+            control.setSingleStep(0.01)
+            control.setValue(getattr(defaults, key))
+            form.addRow(label, control)
+            self.fit_controls[key] = control
+        self.device_combo = QtWidgets.QComboBox(parent)
+        self.device_combo.addItem("Auto (GPU if available)", "auto")
+        self.device_combo.addItem("CPU", "cpu")
+        self.device_combo.addItem("CUDA GPU", "cuda")
+        form.addRow("Device", self.device_combo)
+        self.fit_plot = QtWidgets.QCheckBox("Also save PNG/SVG diagnostic plots (optional; requires Matplotlib)", parent)
+        self.fit_plot.setChecked(defaults.save_gmm_plot)
+        layout.addLayout(form)
+        layout.addWidget(self.fit_plot)
+        for control in self.fit_controls.values():
+            control.valueChanged.connect(self._fit_options_changed)
+        self.device_combo.currentIndexChanged.connect(self._fit_options_changed)
+        self.fit_plot.toggled.connect(self._fit_options_changed)
+        buttons = QtWidgets.QHBoxLayout()
+        self.fit_button = QtWidgets.QPushButton("Fit GMM", parent)
+        self.fit_button.clicked.connect(self.start_gmm_fit)
+        self.fit_button.setEnabled(False)
+        buttons.addWidget(self.fit_button)
+        self.fit_stop = QtWidgets.QPushButton("Stop", parent)
+        self.fit_stop.clicked.connect(self.stop_histogram)
+        self.fit_stop.setEnabled(False)
+        buttons.addWidget(self.fit_stop)
+        self.fit_force = QtWidgets.QPushButton("Force stop", parent)
+        self.fit_force.clicked.connect(self.force_stop_histogram)
+        self.fit_force.setEnabled(False)
+        buttons.addWidget(self.fit_force)
+        layout.addLayout(buttons)
+        self.fit_status = QtWidgets.QLabel("Create a histogram before fitting.", parent)
+        self.fit_status.setWordWrap(True)
+        layout.addWidget(self.fit_status)
+        layout.addWidget(QtWidgets.QLabel("Save only after fitting succeeds:", parent))
+        self.model_name = QtWidgets.QLineEdit("noise_model", parent)
+        self.model_name.setPlaceholderText("New noise-model name")
+        layout.addWidget(self.model_name)
+        self.numbered = QtWidgets.QCheckBox("Append a numeric suffix if the name exists", parent)
+        layout.addWidget(self.numbered)
+        self.save_model_button = QtWidgets.QPushButton("Save as new noise model…", parent)
+        self.save_model_button.setEnabled(False)
+        self.save_model_button.clicked.connect(self.save_new_model)
+        layout.addWidget(self.save_model_button)
+
+        viewer = self._replace_viewer_message(2)
+        self.fit_result_label = QtWidgets.QLabel("Fit not started", self)
+        self.fit_result_label.setWordWrap(True)
+        viewer.addWidget(self.fit_result_label)
+        self.fit_splitter = QtWidgets.QSplitter(QtCore.Qt.Vertical, self)
+        self.fit_splitter.setChildrenCollapsible(False)
+        self.fit_chart_stack = QtWidgets.QStackedWidget(self.fit_splitter)
+        self.fit_progress = GMMProgressView(self.fit_chart_stack)
+        self.fit_diagnostics = NoiseDiagnosticsViewer(self.fit_chart_stack)
+        self.fit_diagnostics.clear("Fit GMM to compare empirical and fitted likelihoods.")
+        self.fit_chart_stack.addWidget(self.fit_progress)
+        self.fit_chart_stack.addWidget(self.fit_diagnostics)
+        self.fit_chart_stack.setCurrentWidget(self.fit_diagnostics)
+        self.fit_splitter.addWidget(self.fit_chart_stack)
+        self.fit_log = QtWidgets.QPlainTextEdit(self.fit_splitter)
+        self.fit_log.setReadOnly(True)
+        self.fit_log.setMinimumHeight(60)
+        self.fit_log.setPlaceholderText("Authentic GMM fitting output will appear here")
+        self.fit_splitter.addWidget(self.fit_log)
+        self.fit_splitter.setStretchFactor(0, 3)
+        self.fit_splitter.setStretchFactor(1, 1)
+        self.fit_splitter.setSizes([450, 150])
+        viewer.addWidget(self.fit_splitter, 1)
+
+    def gmm_options(self) -> GMMOptions:
+        params = {key: control.value() for key, control in self.fit_controls.items()}
+        return GMMOptions(**params, save_gmm_plot=self.fit_plot.isChecked())
+
+    def _invalidate_fit(self):
+        if self.fit_result is not None:
+            self.fit_outdated = True
+            self.fit_diagnostics._set_status("Showing outdated GMM diagnostics; refit before saving.")
+            self.sections[2].set_summary("Outdated · refit required")
+            self.fit_status.setText("GMM result outdated; refit before saving.")
+        self.fit_button.setEnabled(self.histogram_result is not None and
+                                   not self.histogram_outdated and not self.is_busy()
+                                   and bool(self.accepted_pairs))
+        self.save_model_button.setEnabled(False)
+
+    def _fit_options_changed(self, *_):
+        self._invalidate_fit()
+
+    def start_gmm_fit(self):
+        if self.is_busy() or not self.accepted_pairs or self.histogram_result is None or self.histogram_outdated:
+            return
+        try:
+            options = self.gmm_options()
+            self._invalidate_fit()
+            self._scratch = tempfile.TemporaryDirectory(prefix="lisai-gmm-scratch-")
+            root = Path(self._scratch.name)
+            # Process transport only: never place intermediate GMMs in a model root.
+            np.save(root / "histogram.npy", self.histogram_result, allow_pickle=False)
+            (root / "histogram_result.json").write_text(json.dumps(self.histogram_metadata), encoding="utf-8")
+            request = {
+                "schema_version": 1, "operation": "gmm_fit", "device": self.device_combo.currentData(),
+                "pairs": [{"reference": str(pair.reference), "observation": str(pair.observation)}
+                          for pair in self.accepted_pairs],
+                "options": asdict(self.histogram_options()),
+                "gmm_options": asdict(options),
+            }
+            request_file = root / "request.json"
+            request_file.write_text(json.dumps(request), encoding="utf-8")
+            self.fit_log.clear()
+            self.fit_progress.reset()
+            self.fit_chart_stack.setCurrentWidget(self.fit_progress)
+            self.fit_result_label.setText("Fitting GMM in isolated subprocess…")
+            self.fit_status.setText("Fitting GMM; loss updates come from the numerical trainer.")
+            self.show_step(2)
+            self._worker_kind = "gmm_fit"
+            self._set_running(True)
+            worker = QtCore.QProcess(self)
+            self._worker = worker
+            worker.setProcessChannelMode(QtCore.QProcess.MergedChannels)
+            worker.readyReadStandardOutput.connect(self._read_process_output)
+            worker.errorOccurred.connect(self._process_error)
+            worker.finished.connect(self._process_finished)
+            worker.start(sys.executable, ["-u", "-m", "lisai.application.noise_calibration_worker",
+                                          str(request_file), str(root)])
+        except (OSError, ValueError, TypeError) as exc:
+            self.fit_status.setText(f"Could not start fitting: {exc}")
+            self._set_running(False)
+            self._cleanup_scratch()
+
+    def _gmm_process_finished(self, exit_code, exit_status):
+        self._read_process_output()
+        worker, self._worker = self._worker, None
+        self._worker_kind = None
+        if worker is not None:
+            worker.deleteLater()
+        try:
+            if exit_code != 0 or exit_status != QtCore.QProcess.NormalExit:
+                lines = self.fit_log.toPlainText().strip().splitlines()
+                reason = lines[-1] if lines else f"Process exited with code {exit_code}"
+                raise RuntimeError(reason)
+            from lisai.application.noise_calibration import read_fitted_gmm
+            self.fit_result = read_fitted_gmm(Path(self._scratch.name))
+            self.fit_options_used = self.gmm_options()
+            self.fit_outdated = False
+            self._fit_saved = False
+            self.sections[2].set_summary("GMM fitted · unsaved")
+            self.fit_status.setText("GMM fitted. Review before saving as a new noise model.")
+            self.fit_result_label.setText("Fitted GMM ready in this unsaved session.")
+            try:
+                self.fit_diagnostics.set_arrays(self.histogram_result, self.fit_result.parameters)
+                self.fit_chart_stack.setCurrentWidget(self.fit_diagnostics)
+            except (ValueError, RuntimeError, TypeError) as exc:
+                # Viewing is optional: it must not turn a successful fit into
+                # a failed model or prevent explicit saving.
+                self.fit_diagnostics.clear(f"Fit succeeded; diagnostics unavailable: {exc}")
+                self.fit_chart_stack.setCurrentWidget(self.fit_diagnostics)
+
+        except (OSError, RuntimeError, ValueError, KeyError) as exc:
+            self.fit_status.setText(f"GMM fitting failed or stopped: {exc}")
+            self.fit_result_label.setText("No completed GMM from this attempt")
+        finally:
+            self._set_running(False)
+            self._cleanup_scratch()
+
+    def save_new_model(self):
+        if (self.fit_result is None or self.fit_outdated or self.histogram_outdated
+                or self.histogram_result is None or self.is_busy()):
+            return
+        from lisai.application.noise_calibration import save_session_noise_model
+        from lisai.data.noise_model.io import _select_noise_model_destination
+        from lisai.infra.paths import Paths
+        name = self.model_name.text().strip()
+        try:
+            from lisai.application.noise_calibration import _safe_model_name
+            _safe_model_name(name)
+            destination = _select_noise_model_destination(
+                Paths(self.settings).noise_model_dir(noiseModel_name=name),
+                overwrite=False, numbered=self.numbered.isChecked(),
+            )
+        except (OSError, ValueError, RuntimeError, FileExistsError) as exc:
+            QtWidgets.QMessageBox.warning(self, "Cannot save noise model", str(exc))
+            return
+        if QtWidgets.QMessageBox.question(
+            self, "Save new noise model?",
+            f"Save complete noise model as '{destination.name}' in\n{destination}?",
+            QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.No,
+        ) != QtWidgets.QMessageBox.Yes:
+            return
+        try:
+            from lisai.application.noise_calibration import HistogramResult
+            data = self.histogram_metadata
+            histogram = HistogramResult(
+                histogram=self.histogram_result, norm_prm=data["norm_prm"],
+                pair_count=data["pair_count"], frame_count=data["frame_count"],
+                spatial_shape=tuple(data["spatial_shape"]),
+                min_signal=data["min_signal"], max_signal=data["max_signal"],
+                avg_signal=data["avg_signal"], avg_observation=data["avg_observation"],
+            )
+            saved = save_session_noise_model(
+                settings=self.settings, name=name, pairs=self.accepted_pairs,
+                pairing_strategy=self.strategy_combo.currentData(),
+                histogram_options=self.histogram_options(), histogram_result=histogram,
+                fit_options=self.fit_options_used, fitted=self.fit_result,
+                numbered=self.numbered.isChecked(),
+            )
+        except (OSError, ValueError, RuntimeError, TypeError, KeyError) as exc:
+            QtWidgets.QMessageBox.warning(self, "Could not save noise model", str(exc))
+            return
+        self._histogram_saved = True
+        self._fit_saved = True
+        self.fit_status.setText(f"Noise model saved at {saved}")
+        self.sections[2].set_summary(f"Saved · {saved.name}")
+        self.modelSaved.emit(saved.name)
+
+    def _browse_start_directory(self, edit):
+        selected = self._selected_files.get(edit)
+        if selected:
+            return str(selected[0].parent)
+        path = Path(edit.text().strip()).expanduser()
+        return str(path if path.is_dir() else path.parent)
+
+    def _source_edited(self, edit):
+        self._selected_files.pop(edit, None)
+        edit.setToolTip(edit.text())
 
     def _choose_file(self, edit):
-        path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Choose TIFF", edit.text(),
-                                                        "TIFF images (*.tif *.tiff)")
-        if path:
-            edit.setText(path)
+        # The source field stays concise; the complete selections are retained
+        # as real paths, never parsed from a presentation-only summary string.
+        paths, _ = QtWidgets.QFileDialog.getOpenFileNames(
+            self, "Choose TIFF files", self._browse_start_directory(edit),
+            "TIFF images (*.tif *.tiff)")
+        if not paths:
+            return
+        selected = tuple(Path(path).expanduser().resolve() for path in paths)
+        self._selected_files[edit] = selected
+        edit.blockSignals(True)
+        edit.setText(str(selected[0]) if len(selected) == 1 else f"{len(selected)} TIFF files selected")
+        edit.setToolTip("\n".join(str(path) for path in selected))
+        edit.blockSignals(False)
+        self._input_changed()
 
     def _choose_folder(self, edit):
-        path = QtWidgets.QFileDialog.getExistingDirectory(self, "Choose TIFF folder", edit.text())
+        path = QtWidgets.QFileDialog.getExistingDirectory(
+            self, "Choose TIFF folder", self._browse_start_directory(edit))
         if path:
+            self._selected_files.pop(edit, None)
+            edit.blockSignals(True)
             edit.setText(path)
+            edit.setToolTip(path)
+            edit.blockSignals(False)
+            self._input_changed()
+
+    def _source_value(self, edit):
+        return self._selected_files.get(edit, edit.text().strip())
 
     def _input_changed(self, *_):
         self.pairing_plan = None
@@ -341,18 +564,22 @@ class NoiseModelCreator(NoiseModelCreationShell):
         self._invalidate_histogram()
 
     def _invalidate_histogram(self):
+        self._invalidate_fit()
         if self.histogram_result is None:
             return
         self.histogram_outdated = True
+        self.fit_button.setEnabled(False)
         self.sections[1].set_summary("Outdated · recreate histogram")
         self.sections[2].set_summary("No current histogram · fitting unavailable")
         self.hist_status.setText("Histogram outdated — regenerate after updating settings or pairs.")
         self.histogram_info.setText("Displaying an outdated histogram. Regenerate before using or exporting it.")
+        self.histogram_view._set_status("Outdated histogram: recreate before fitting or exporting.")
         self.export_button.setVisible(False)
 
     def review_pairs(self):
         try:
-            plan = plan_tiff_pairs(self.paths[0].text().strip(), self.paths[1].text().strip(),
+            plan = plan_tiff_pairs(self._source_value(self.paths[0]),
+                                   self._source_value(self.paths[1]),
                                    strategy=self.strategy_combo.currentData())
         except (OSError, ValueError) as exc:
             self.pair_info.setText(str(exc))
@@ -366,25 +593,28 @@ class NoiseModelCreator(NoiseModelCreationShell):
         self.pairing_plan = plan
         self.pair_table.setRowCount(len(plan.proposals))
         for row, proposal in enumerate(plan.proposals):
-            self.pair_table.setItem(row, 0, QtWidgets.QTableWidgetItem(
-                plan.display_name(proposal.reference, reference=True)))
-            combo = QtWidgets.QComboBox(self.pair_table)
+            reference_item = QtWidgets.QTableWidgetItem(
+                plan.display_name(proposal.reference, reference=True))
+            reference_item.setFlags(reference_item.flags() & ~QtCore.Qt.ItemIsEditable)
+            reference_item.setToolTip(str(proposal.reference))
+            self.pair_table.setItem(row, 0, reference_item)
+            combo = _NoWheelComboBox(self.pair_table)
             combo.addItem("— Unmatched / skip —", None)
             # Include every observation for deliberate manual correction, even
             # those not suggested by the matcher.
             for path in plan.observations:
                 combo.addItem(plan.display_name(path, reference=False), str(path))
+                combo.setItemData(combo.count() - 1, str(path), QtCore.Qt.ToolTipRole)
             if proposal.observation:
                 combo.setCurrentIndex(combo.findData(str(proposal.observation)))
             combo.currentIndexChanged.connect(self._review_edited)
             self.pair_table.setCellWidget(row, 1, combo)
-            description = proposal.status
             if proposal.status == "ambiguous":
-                description += f" ({len(proposal.candidates)} candidate(s); choose manually)"
-            elif proposal.status == "proposed":
-                description += f" ({plan.strategy}; inspect before accepting)"
-            self.pair_table.setItem(row, 2, QtWidgets.QTableWidgetItem(description))
-        self.pair_table.resizeColumnToContents(0)
+                combo.setToolTip(f"{len(proposal.candidates)} possible matches; select one explicitly")
+            elif proposal.status == "unmatched":
+                combo.setToolTip("No match proposed; select an observation or leave unmatched")
+            else:
+                combo.setToolTip("Review this match before accepting. Mouse wheel cannot change it.")
         self.accept_button.setEnabled(True)
         self._update_pair_info()
 
@@ -398,11 +628,12 @@ class NoiseModelCreator(NoiseModelCreationShell):
     def _update_pair_info(self):
         if self.pairing_plan is None:
             return
-        chosen = sum(1 for row in range(self.pair_table.rowCount()) if
-                     self.pair_table.cellWidget(row, 1).currentData())
+        selected = [self.pair_table.cellWidget(row, 1).currentData()
+                    for row in range(self.pair_table.rowCount())]
+        selected = [path for path in selected if path]
         self.pair_info.setText(
-            f"{chosen} proposed pairs / {len(self.pairing_plan.references)} references; "
-            f"{len(self.pairing_plan.unmatched_observations)} observations not auto-matched. "
+            f"{len(selected)} selected pairs / {len(self.pairing_plan.references)} references; "
+            f"{len(self.pairing_plan.observations) - len(set(selected))} observations not selected. "
             "Inspect or correct the correspondence, then accept. Unmatched entries are skipped.")
 
     def accept_reviewed_pairs(self):
@@ -498,6 +729,7 @@ class NoiseModelCreator(NoiseModelCreationShell):
             return
         try:
             options = self.histogram_options()
+            self._invalidate_fit()
             self._scratch = tempfile.TemporaryDirectory(prefix="lisai-histogram-scratch-")
             root = Path(self._scratch.name)
             request = {
@@ -510,6 +742,7 @@ class NoiseModelCreator(NoiseModelCreationShell):
             request_file.write_text(json.dumps(request), encoding="utf-8")
             self.hist_log.clear()
             self.hist_status.setText("Generating histogram in a local subprocess…")
+            self._worker_kind = "histogram"
             self._set_running(True)
             worker = QtCore.QProcess(self)
             self._worker = worker
@@ -526,7 +759,7 @@ class NoiseModelCreator(NoiseModelCreationShell):
 
     def _set_running(self, running):
         self.generate_button.setEnabled(not running and bool(self.accepted_pairs))
-        self.cancel_button.setEnabled(running)
+        self.cancel_button.setEnabled(running and self._worker_kind == "histogram")
         self.force_button.setEnabled(False)
         self.review_button.setEnabled(not running)
         self.accept_button.setEnabled(not running and self.pairing_plan is not None)
@@ -543,27 +776,47 @@ class NoiseModelCreator(NoiseModelCreationShell):
         self.clip_spin.setEnabled(not running and self.clip_enable.isChecked())
         self.crop_height.setEnabled(not running and self.crop_enable.isChecked())
         self.crop_width.setEnabled(not running and self.crop_enable.isChecked())
+        self.fit_button.setEnabled(not running and self.histogram_result is not None
+                                   and not self.histogram_outdated and bool(self.accepted_pairs))
+        self.save_model_button.setEnabled(not running and self.fit_result is not None
+                                          and not self.fit_outdated and not self.histogram_outdated)
+        self.fit_stop.setEnabled(running and self._worker_kind == "gmm_fit")
+        self.fit_force.setEnabled(False)
+        self.model_name.setEnabled(not running)
+        self.numbered.setEnabled(not running)
+        for control in self.fit_controls.values():
+            control.setEnabled(not running)
+        self.device_combo.setEnabled(not running)
+        self.fit_plot.setEnabled(not running)
 
     def _read_process_output(self):
         if self._worker is not None:
             message = bytes(self._worker.readAllStandardOutput()).decode("utf-8", errors="replace")
-            self.hist_log.insertPlainText(message)
-            self.hist_log.verticalScrollBar().setValue(self.hist_log.verticalScrollBar().maximum())
+            log = self.fit_log if self._worker_kind == "gmm_fit" else self.hist_log
+            log.insertPlainText(message)
+            log.verticalScrollBar().setValue(log.verticalScrollBar().maximum())
+            if self._worker_kind == "gmm_fit":
+                self.fit_progress.feed_output(message)
 
     def _process_error(self, error):
         if self._worker is None:
             return
-        self.hist_status.setText(f"Histogram worker error: {self._worker.errorString()}")
+        (self.fit_status if self._worker_kind == "gmm_fit" else self.hist_status).setText(
+            f"Calibration worker error: {self._worker.errorString()}")
         if error == QtCore.QProcess.FailedToStart:
             worker, self._worker = self._worker, None
+            self._worker_kind = None
             worker.deleteLater()
             self._set_running(False)
             self._cleanup_scratch()
 
     def _process_finished(self, exit_code, exit_status):
+        if self._worker_kind == "gmm_fit":
+            return self._gmm_process_finished(exit_code, exit_status)
         self._read_process_output()
         worker = self._worker
         self._worker = None
+        self._worker_kind = None
         if worker is not None:
             worker.deleteLater()
         try:
@@ -579,14 +832,16 @@ class NoiseModelCreator(NoiseModelCreationShell):
             self.histogram_result = result
             self.histogram_metadata = details
             self.histogram_outdated = False
-            self.histogram_view.set_array(np.log1p(np.maximum(result[0], 0)).T)
+            self._histogram_saved = False
+            self.histogram_view.set_arrays(result)
+            self.fit_diagnostics.set_arrays(result)
             self.histogram_info.setText(
                 f"{details['frame_count']} paired frames · {details['pair_count']} TIFF pairs · "
                 f"{result.shape[1]} × {result.shape[2]} bins · "
                 f"signal range {details['min_signal']:.3g} to {details['max_signal']:.3g}")
             self.hist_status.setText("Histogram created. Export is optional; fitting comes next.")
             self.sections[1].set_summary(f"Histogram · {result.shape[1]} bins · unsaved")
-            self.sections[2].set_summary("Histogram ready · fitting in next step")
+            self.sections[2].set_summary("Histogram ready · fit GMM")
             self.export_button.setVisible(True)
         except (OSError, ValueError, KeyError, RuntimeError) as exc:
             self.hist_status.setText(str(exc))
@@ -602,23 +857,29 @@ class NoiseModelCreator(NoiseModelCreationShell):
     def stop_histogram(self):
         if self.is_busy():
             self._worker.terminate()
-            self.hist_status.setText("Stopping histogram worker…")
-            self.cancel_button.setEnabled(False)
-            self.force_button.setEnabled(True)
+            if self._worker_kind == "gmm_fit":
+                self.fit_status.setText("Stopping GMM fitting…")
+                self.fit_stop.setEnabled(False)
+                self.fit_force.setEnabled(True)
+            else:
+                self.hist_status.setText("Stopping histogram worker…")
+                self.cancel_button.setEnabled(False)
+                self.force_button.setEnabled(True)
 
     def force_stop_histogram(self):
         if self.is_busy():
             self._worker.kill()
 
     def is_busy(self) -> bool:
-        return self._worker is not None and self._worker.state() != QtCore.QProcess.NotRunning
+        return self._worker is not None
 
     def preview_busy(self) -> bool:
         return self._preview_worker is not None and self._preview_worker.isRunning()
 
     @property
     def has_unsaved_results(self) -> bool:
-        return self.histogram_result is not None
+        return ((self.histogram_result is not None and not self._histogram_saved)
+                or (self.fit_result is not None and not self._fit_saved))
 
     def export_histogram(self):
         if self.histogram_result is None or self.histogram_outdated or self.is_busy():
@@ -638,7 +899,7 @@ class NoiseModelCreator(NoiseModelCreationShell):
 
     def discard_session(self):
         if self.is_busy():
-            raise RuntimeError("Stop histogram creation before discarding the calibration session")
+            raise RuntimeError("Stop noise-model computation before discarding the calibration session")
         if self.preview_busy():
             raise RuntimeError("Finish the TIFF preview before discarding the calibration session")
         self.accepted_pairs = ()
@@ -646,6 +907,20 @@ class NoiseModelCreator(NoiseModelCreationShell):
         self.histogram_result = None
         self.histogram_metadata = None  # normalization and stats from the worker
         self.histogram_outdated = False
+        self.fit_result = None
+        self.fit_options_used = None
+        self.fit_outdated = False
+        self._histogram_saved = False
+        self._fit_saved = False
+        self.fit_diagnostics.clear("Fit GMM to compare empirical and fitted likelihoods.")
+        self.fit_progress.reset()
+        self.fit_chart_stack.setCurrentWidget(self.fit_diagnostics)
+        self.histogram_view.clear()
+        self.fit_log.clear()
+        self.fit_result_label.setText("Fit not started")
+        self.fit_status.setText("Create a histogram before fitting.")
+        self.save_model_button.setEnabled(False)
+        self.fit_button.setEnabled(False)
         self._clear_preview()
         self.pair_table.setRowCount(0)
         self.pair_spin.setEnabled(False)
@@ -658,8 +933,10 @@ class NoiseModelCreator(NoiseModelCreationShell):
         self.sections[2].set_summary("Not fitted")
         self.histogram_info.setText("No histogram computed")
         self.hist_status.setText("Confirm data pairs before creating a histogram.")
+        self._selected_files.clear()
         for edit in self.paths:
             edit.blockSignals(True)
             edit.clear()
+            edit.setToolTip("")
             edit.blockSignals(False)
         self.show_step(0)

@@ -15,17 +15,27 @@ from pathlib import Path
 import numpy as np
 
 from lisai.application.noise_calibration import (
-    HistogramOptions, ImagePair, create_histogram,
+    HistogramOptions, ImagePair, create_histogram, GMMOptions, fit_session_gmm,
 )
 
 
 def run_request(request_file: Path, scratch_dir: Path) -> None:
     request = json.loads(request_file.read_text(encoding="utf-8"))
-    if request.get("operation") != "histogram" or request.get("schema_version") != 1:
+    if request.get("schema_version") != 1 or request.get("operation") not in ("histogram", "gmm_fit"):
         raise ValueError("Unsupported calibration worker request")
     pairs = tuple(ImagePair(Path(item["reference"]), Path(item["observation"]))
                   for item in request["pairs"])
     options = HistogramOptions(**request["options"])
+    if request["operation"] == "gmm_fit":
+        print(f"Reloading {len(pairs)} accepted TIFF pairs for fitting", flush=True)
+        histogram = np.load(scratch_dir / "histogram.npy", allow_pickle=False)
+        details = json.loads((scratch_dir / "histogram_result.json").read_text(encoding="utf-8"))
+        fit_session_gmm(
+            pairs, histogram_options=options, histogram=histogram,
+            histogram_metadata=details, options=GMMOptions(**request["gmm_options"]),
+            scratch_dir=scratch_dir, device=request.get("device", "auto"),
+        )
+        return
     print(f"Loading {len(pairs)} accepted TIFF pairs", flush=True)
     result = create_histogram(pairs, options=options)
     scratch_dir.mkdir(parents=True, exist_ok=True)

@@ -53,9 +53,12 @@ Avoid creating duplicate monitors when a host uses the newer Jobs workspace.
 `lisai.qt.noise_models.NoiseModelsWorkspace(settings)` provides a reusable
 Browse/Create workspace. Browse uses the existing `NoiseModelsPanel` to list
 saved calibration files and display metadata/available diagnostic PNGs.
-Create mode initially provides three compact sections (Load data / Create
-histogram / Fit GMM) and contextual empty views. Backend creation, process
-control and interactive diagnostics are implemented in later steps.
+Create mode provides three compact sections (Load data / Create histogram /
+Fit GMM), real paired-TIFF/histogram previews, a local QProcess worker for
+histogram generation and GMM fitting, and explicit, transactional model saving.
+The active creation session is unsaved until Save; interactive diagnostic
+plots are a separate enhancement. Hosts can embed the workspace directly
+without installing an application-wide theme.
 
 The Qt workspace emits `modelUseRequested(name, enable_normalization)` only
 when a host sets an explicit selection context. It never edits a training
@@ -98,3 +101,16 @@ Remove-Item Env:QT_QPA_PLATFORM
 A real Qt binding, pyqtgraph and PySide6/PyQt-compatible installation are
 required for GUI tests; importing the scientific package without Qt must
 remain supported.
+
+### Noise-model diagnostic viewers (NM-4)
+
+`lisai.qt.noise_models.diagnostics.NoiseDiagnosticsViewer` is independent of
+`lisai.app` and of ImProcess. It accepts in-memory `Histogram.npy`-format
+arrays with optional `GMM.npz` parameter dictionaries via `set_arrays`, or an
+existing model folder via `set_model_directory`. The widget uses pyqtgraph
+from the `lisai[qt]` extras, follows the host's Qt palette, and never saves
+or fits anything. Missing interactive artifacts fall back to saved PNG/SVG
+plots. `lisai.qt.noise_models.image_view.ArrayImageView` is a separate
+reusable TIFF-preview widget with independent contrast and wheel zoom.
+The underlying CPU-only probability evaluation is
+`lisai.application.noise_diagnostics` and has no Qt dependency.
