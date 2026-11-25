@@ -6,7 +6,7 @@ import sys
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="LISAI standalone training and inference GUI")
+    parser = argparse.ArgumentParser(description="LISAI standalone Training, Inference and Noise Models GUI")
     parser.add_argument("--workspace", help="Initialized LISAI workspace directory")
     parser.add_argument("--config-root", help="Optional explicit experiment config directory")
     args = parser.parse_args(argv)

@@ -1,4 +1,4 @@
-"""Standalone two-tab LISAI shell; scientific UI remains in lisai.qt.
+"""Standalone LISAI shell; scientific UI remains in lisai.qt.
 
 A workspace switch reconstructs host-owned widgets instead of mutating the
 settings of an active training or inference operation.
@@ -12,6 +12,7 @@ from qtpy import QtCore, QtWidgets
 from lisai.application.workspace import create_workspace, validate_workspace
 from lisai.config.settings import Settings
 from lisai.qt.training_session import get_training_session
+from lisai.qt.noise_models import NoiseModelsWorkspace
 
 from .inference_page import StandaloneInferencePage
 from .training_page import StandaloneTrainingPage
@@ -106,7 +107,7 @@ class WorkspaceSelectionDialog(QtWidgets.QDialog):
 
 
 class LisaiMainWindow(QtWidgets.QMainWindow):
-    """Only composes reusable Qt controls into two tabs; no model computation."""
+    """Composes reusable Qt workspaces; no calibration or training computation."""
 
     def __init__(self, settings: Settings, parent=None, *, config_root=None):
         super().__init__(parent)
@@ -139,8 +140,60 @@ class LisaiMainWindow(QtWidgets.QMainWindow):
         self.tabs.addTab(self.training, "Training")
         self.inference = StandaloneInferencePage(settings, self.tabs)
         self.tabs.addTab(self.inference, "Inference")
+        self.noise_models = NoiseModelsWorkspace(settings, self.tabs)
+        self.tabs.addTab(self.noise_models, "Noise Models")
+        self._noise_target = None
+        self._noise_overview = None
+        self._connect_noise_requests()
+        self.noise_models.modelUseRequested.connect(self._use_requested_noise_model)
+        self.tabs.currentChanged.connect(self._tab_changed)
         self.training.openRestoredRequested.connect(self._display_restored)
         self._refresh_header()
+
+    def _connect_noise_requests(self):
+        # Bind the exact source editor, not the editor in the currently visible
+        # workflow.  Quick/Benchmark drafts remain independent while browsing.
+        for overview in (self.training.quick, self.training.benchmark):
+            editor = overview.configuration
+            editor.manageNoiseModelsRequested.connect(
+                lambda e=editor, o=overview: self._browse_noise_models(e, o))
+
+    def _browse_noise_models(self, editor, overview):
+        self._noise_target = editor
+        self._noise_overview = overview
+        try:
+            task = editor.document.read_field(("experiment", "task", "name"))
+            normalized = editor.document.read_field(("normalization", "load_from_noise_model"))
+        except (ValueError, TypeError):
+            task, normalized = None, None
+        self.noise_models.browse_for_configuration(
+            "Train and Restore" if overview.workflow == "quick" else "Develop and Benchmark",
+            needs_normalization=task == "denoising_hdn" and normalized is not True,
+        )
+        self.tabs.setCurrentWidget(self.noise_models)
+
+    def _use_requested_noise_model(self, name: str, enable_normalization: bool):
+        target, overview = self._noise_target, self._noise_overview
+        if target is None or overview is None:
+            return  # No requesting editor: direct browsing is read-only.
+        if not target.use_noise_model(name, enable_normalization=enable_normalization):
+            return
+        self._noise_target = None
+        self._noise_overview = None
+        self.noise_models.clear_request_context()
+        overview.show_section("config")
+        self.training.workflow.setCurrentWidget(overview)
+        self.tabs.setCurrentWidget(self.training)
+
+    def _tab_changed(self, index):
+        if self.tabs.widget(index) is self.noise_models:
+            self.noise_models.browser.refresh()
+        elif self._noise_target is not None:
+            # Leaving the browser cancels the pending navigation intention.
+            # Re-entering directly must never apply to a stale editor.
+            self._noise_target = None
+            self._noise_overview = None
+            self.noise_models.clear_request_context()
 
     def _display_restored(self, result, output_path):
         try:
@@ -214,6 +267,9 @@ class LisaiMainWindow(QtWidgets.QMainWindow):
             return
         previous_index = self.tabs.currentIndex()
         old_training = self.training
+        self._noise_target = None
+        self._noise_overview = None
+        self.noise_models.clear_request_context()
         self.settings = selected
         self.training = StandaloneTrainingPage(selected, parent=self.tabs, session=self.session)
         self.tabs.removeTab(0)
@@ -221,6 +277,8 @@ class LisaiMainWindow(QtWidgets.QMainWindow):
         old_training.deleteLater()
         self.inference.set_settings(selected)
         self.training.openRestoredRequested.connect(self._display_restored)
+        self._connect_noise_requests()
+        self.noise_models.set_settings(selected)
         self.tabs.setCurrentIndex(previous_index)
         self._refresh_header()
         # Remember only after validation and a successful workspace transition.

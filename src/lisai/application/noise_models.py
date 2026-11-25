@@ -8,6 +8,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Mapping
+
+import yaml
 
 
 @dataclass(frozen=True)
@@ -35,7 +38,10 @@ def list_noise_model_entries(settings) -> list[NoiseModelEntry]:
         return []
     found = []
     for folder in sorted(parent.iterdir(), key=lambda p: p.name.casefold()):
-        if not folder.is_dir() or folder.is_symlink():
+        # Private calibration scratch, staging and backups are never models.
+        if (not folder.is_dir() or folder.is_symlink()
+                or folder.name.startswith(".")
+                or folder.name.startswith("_lisai_scratch")):
             continue
         name = folder.name
         model = paths.noise_model_path(noiseModel_name=name)
@@ -47,4 +53,38 @@ def list_noise_model_entries(settings) -> list[NoiseModelEntry]:
     return found
 
 
-__all__ = ["NoiseModelEntry", "list_noise_model_entries"]
+NORMALIZATION_ADVISORY = (
+    "HDN uses a noise model but normalization.load_from_noise_model is not enabled. "
+    "Consider using the normalization saved with the model."
+)
+
+
+def noise_model_normalization_warning(config: Mapping | str | None) -> str | None:
+    """Advisory for HDN working YAML; never rejects or changes a configuration.
+
+    Invalid/incomplete YAML is handled by the normal authoring validator; this
+    inexpensive helper must not turn such cases into a second validation gate.
+    """
+    if isinstance(config, str):
+        try:
+            config = yaml.safe_load(config)
+        except yaml.YAMLError:
+            return None
+    if not isinstance(config, Mapping):
+        return None
+    experiment = config.get("experiment")
+    task = experiment.get("task") if isinstance(experiment, Mapping) else None
+    task_name = task.get("name") if isinstance(task, Mapping) else task
+    if task_name != "denoising_hdn":
+        return None
+    noise = config.get("noise_model")
+    noise_name = noise.get("name") if isinstance(noise, Mapping) else noise
+    if not isinstance(noise_name, str) or not noise_name.strip():
+        return None
+    normalization = config.get("normalization")
+    if isinstance(normalization, Mapping) and normalization.get("load_from_noise_model") is True:
+        return None
+    return NORMALIZATION_ADVISORY
+
+
+__all__ = ["NoiseModelEntry", "list_noise_model_entries", "noise_model_normalization_warning"]

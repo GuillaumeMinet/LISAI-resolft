@@ -16,7 +16,6 @@ from lisai.application import (
 )
 from lisai.application.schema_editor import TASK_LABELS
 from lisai.qt.config_editor import TrainingConfigEditorWidget
-from lisai.qt.noise_models_panel import NoiseModelsPanel
 
 
 _KINDS = (("Saved", "local"), ("Presets", "preset"),
@@ -51,10 +50,8 @@ class TrainingConfigurationWorkspace(QtWidgets.QWidget):
 
         root = QtWidgets.QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
-        self.stack = QtWidgets.QStackedWidget(self)
-        root.addWidget(self.stack, 1)
-        self.editor_page = QtWidgets.QWidget(self.stack)
-        self.stack.addWidget(self.editor_page)
+        self.editor_page = QtWidgets.QWidget(self)
+        root.addWidget(self.editor_page, 1)
         wrapper = QtWidgets.QVBoxLayout(self.editor_page)
         wrapper.setContentsMargins(0, 0, 0, 0)
         self.splitter = QtWidgets.QSplitter(QtCore.Qt.Horizontal, self.editor_page)
@@ -155,10 +152,6 @@ class TrainingConfigurationWorkspace(QtWidgets.QWidget):
         wrapper.addLayout(tools_row)
         self.tools_button.clicked.connect(self.open_noise_models)
 
-        self.noise_page = NoiseModelsPanel(settings, self.stack)
-        self.stack.addWidget(self.noise_page)
-        self.noise_page.backRequested.connect(self.back_from_tools)
-        self.noise_page.modelSelected.connect(self.use_noise_model)
         self.editor.manageNoiseModelsRequested.connect(self.open_noise_models)
         self.task_filter.currentIndexChanged.connect(self.refresh_sources)
         self.source_list.itemClicked.connect(self._item_selected)
@@ -354,23 +347,23 @@ class TrainingConfigurationWorkspace(QtWidgets.QWidget):
         self.editor.set_document(doc, confirm_discard=False)
 
     def open_noise_models(self):
-        self.noise_page.refresh()
-        self.stack.setCurrentWidget(self.noise_page)
+        """Ask the owning host to open the shared Noise Models workspace."""
         self.manageNoiseModelsRequested.emit()
 
-    def back_from_tools(self):
-        self.stack.setCurrentWidget(self.editor_page)
-
-    def use_noise_model(self, name: str):
+    def use_noise_model(self, name: str, *, enable_normalization: bool = False) -> bool:
+        """Update only this workflow's working copy; the host owns navigation."""
         try:
             if self.document.read_field(("experiment", "task", "name")) != "denoising_hdn":
                 raise ValueError("Select an HDN configuration before choosing a noise model.")
             self.document.update_field(("noise_model", "name"), name)
+            if enable_normalization:
+                self.document.update_field(("normalization", "load_from_noise_model"), True)
             self.editor.refresh_document_view()
-            self.back_from_tools()
             self.editor.status.setText(f"Selected noise model {name!r}.")
+            return True
         except Exception as exc:
             QtWidgets.QMessageBox.warning(self, "Cannot select noise model", str(exc))
+            return False
 
 
 __all__ = ["TrainingConfigurationWorkspace"]

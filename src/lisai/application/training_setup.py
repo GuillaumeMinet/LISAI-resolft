@@ -16,6 +16,7 @@ import yaml
 from .config_document import TrainingConfigDocument
 from .config_editor import validate_training_yaml_authoring, validate_training_yaml_text
 from .prepared_data import PreparedTrainingSelection, validate_prepared_training_selection
+from .noise_models import noise_model_normalization_warning
 from .training import SavedTrainingPlan, _plan_from_resolved_training_config
 
 
@@ -92,6 +93,10 @@ def compose_training_setup(
                     doc.update_field(path, None)
                     changes.append((path, previous, None))
         warnings = selection.warnings
+
+    advisory = noise_model_normalization_warning(doc.yaml_text)
+    if advisory:
+        warnings = (*warnings, advisory)
 
     resolved = validate_training_yaml_text(doc.yaml_text, settings)
     preflight_path = Path(settings.TRAINING_CONFIG_DIR) / "_training_setup_preview.yml"

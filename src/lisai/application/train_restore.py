@@ -23,6 +23,7 @@ from lisai.infra.paths import Paths
 from lisai.model_sources import RunRef
 
 from .config_editor import managed_training_config_path, validate_training_yaml_text
+from .noise_models import noise_model_normalization_warning
 from .quick_snapshots import QuickTrainingSnapshot, load_quick_training_snapshot
 from .training import SavedTrainingPlan, plan_for_training_config
 
@@ -303,12 +304,16 @@ def preview_quick_training(
     }
     target = _new_generated_path(settings, snapshot.name, exp_name)
     effective_revision = hashlib.sha256(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True).encode("utf-8")).hexdigest()
+    advisory = noise_model_normalization_warning(cfg)
+    warnings = ["Validation is based on separate recordings, not independent microscope specimens."]
+    if advisory:
+        warnings.append(advisory)
     return QuickTrainingPreflight(
         request=request, effective_config=cfg, effective_config_path=target,
         split_preview=preview, changes=changes,
         source_revision=source_revision, snapshot_revision=snapshot_rev,
         effective_revision=effective_revision,
-        warnings=("Validation is based on separate recordings, not independent microscope specimens.",),
+        warnings=tuple(warnings),
         workspace_root=Path(settings.WORKSPACE_ROOT).resolve(),
         config_root=Path(settings.CONFIGS_ROOT).resolve(),
         authored_revision=authored_revision,

@@ -1,7 +1,7 @@
 # Standalone training: Train and Restore, Develop and Benchmark, Jobs
 
-LISAI's standalone GUI (`python -m lisai.app`) has **Training** and
-**Inference** tabs. Training contains **Train and Restore**, **Develop and
+LISAI's standalone GUI (`python -m lisai.app`) has **Training**,
+**Inference** and **Noise Models** tabs. Training contains **Train and Restore**, **Develop and
 Benchmark**, and one shared **Jobs** workspace. See [Standalone application](standalone_app.md)
 for installation and workspace selection.
 
@@ -87,10 +87,16 @@ than overwriting them. The left catalog shows relative source paths with the
 full source description in tooltips. Switching source with unsaved edits asks
 for confirmation. The task filter never silently switches model architecture.
 
-**Tools → Noise Models** opens internally and returns to the same workflow
-and working document. **Files available** in the noise browser means the
-expected calibration files exist; it does **not** certify scientific suitability
-for the microscope or acquisition conditions.
+**Tools → Noise Models** opens the shared top-level **Noise Models** tab.
+**Use in configuration** returns to the exact Quick/Benchmark editor that made
+this request; opening the tab directly only inspects models. If an HDN working
+configuration has disabled `normalization.load_from_noise_model`, a non-blocking
+warning recommends using saved noise-model normalization. Selecting a model
+can explicitly enable this option; it never changes silently. The warning
+also appears in the Training overview and preflight/Start confirmation.
+**Files available** means the expected calibration files exist; it does **not**
+certify scientific suitability for the microscope or acquisition conditions.
+See [Noise-model workspace](noise_models_workspace.md).
 
 ## Submission and execution
 

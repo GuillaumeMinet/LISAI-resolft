@@ -1,6 +1,6 @@
 # Standalone LISAI application
 
-The optional, native Qt application offers **Training** and **Inference**.
+The optional, native Qt application offers **Training**, **Inference** and **Noise Models**.
 It runs independently of ImSwitch/ImProcess and shares LISAI's scientific
 training, inference, dataset and model-management services.
 

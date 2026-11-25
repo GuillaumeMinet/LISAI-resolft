@@ -48,6 +48,22 @@ The old widget's editing and process-lifecycle tests are retained as
 compatibility coverage until the public API is deliberately deprecated.
 Avoid creating duplicate monitors when a host uses the newer Jobs workspace.
 
+## Noise Models workspace
+
+`lisai.qt.noise_models.NoiseModelsWorkspace(settings)` provides a reusable
+Browse/Create workspace. Browse uses the existing `NoiseModelsPanel` to list
+saved calibration files and display metadata/available diagnostic PNGs.
+Create mode initially provides three compact sections (Load data / Create
+histogram / Fit GMM) and contextual empty views. Backend creation, process
+control and interactive diagnostics are implemented in later steps.
+
+The Qt workspace emits `modelUseRequested(name, enable_normalization)` only
+when a host sets an explicit selection context. It never edits a training
+configuration itself. The embedding host is responsible for remembering which
+training editor requested the model, applying that selection to the correct
+in-memory document, and returning to its workflow. Direct browsing is
+read-only. No embedded Qt widget installs a global theme.
+
 ## Inference building blocks
 
 `InferenceControlsWidget` exposes `inference_selection()` and change/model

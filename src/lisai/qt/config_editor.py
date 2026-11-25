@@ -170,8 +170,9 @@ class ScientificFieldsWidget(QtWidgets.QWidget):
                         row_layout.setContentsMargins(0, 0, 0, 0)
                         row_layout.addWidget(control, 1)
                         manage = QtWidgets.QPushButton("Manage…", row_widget)
-                        manage.setToolTip("Open the full-width Noise Models tool in this training workspace.")
-                        manage.clicked.connect(self.manageNoiseModelsRequested.emit)
+                        manage.setToolTip("Open the standalone Noise Models workspace and return to this configuration.")
+                        manage.clicked.connect(
+                            lambda _checked=False: self.manageNoiseModelsRequested.emit())
                         row_layout.addWidget(manage)
                         control = row_widget
                     form.addRow(label, control)

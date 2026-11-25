@@ -14,7 +14,7 @@ from qtpy import QtCore, QtWidgets
 from lisai.application import (
     TrainingSetupDraft, preview_training_draft, revalidate_training_draft,
     submit_training_draft, validate_training_submission, training_command,
-    list_usable_training_runs,
+    list_usable_training_runs, noise_model_normalization_warning,
 )
 from lisai.qt.training.compact_section import CompactSection
 from lisai.qt.training.configuration_workspace import TrainingConfigurationWorkspace
@@ -172,6 +172,10 @@ class TrainingOverviewWidget(QtWidgets.QWidget):
         self.data_warning.setWordWrap(True)
         self.data_warning.setVisible(False)
         launch_layout.addWidget(self.data_warning)
+        self.normalization_warning = QtWidgets.QLabel(launch_group)
+        self.normalization_warning.setWordWrap(True)
+        self.normalization_warning.setVisible(False)
+        launch_layout.addWidget(self.normalization_warning)
         self.preview_text = QtWidgets.QPlainTextEdit(launch_group)
         self.preview_text.setReadOnly(True)
         self.preview_text.setPlaceholderText("Validate to review the effective setup before submitting.")
@@ -285,6 +289,9 @@ class TrainingOverviewWidget(QtWidgets.QWidget):
         self.data_warning.setText("\n".join(f"Warning: {w}" for w in warnings))
         self.data_warning.setVisible(bool(warnings))
         document = self.configuration.document
+        advisory = noise_model_normalization_warning(document.yaml_text)
+        self.normalization_warning.setText(f"Warning: {advisory}" if advisory else "")
+        self.normalization_warning.setVisible(bool(advisory))
         conf = _read_config_summary(document)
         source = document.source_ref or (str(document.save_path) if document.save_path else "Working copy")
         task = _value(conf, "experiment", "task", "name", default="Task not selected")
@@ -370,9 +377,9 @@ class TrainingOverviewWidget(QtWidgets.QWidget):
                 plan = preview.result.plan
                 confirm = (f"{plan.mode}: {plan.experiment_name} using {plan.dataset_name}?\n"
                            "The effective YAML will be frozen as a submission snapshot.")
-                if preview.result.warnings:
-                    confirm += "\n\nCompatibility / data warnings:\n" + "\n".join(
-                        f"- {message}" for message in preview.result.warnings)
+            if preview.result.warnings:
+                confirm += "\n\nAdvisory warnings:\n" + "\n".join(
+                    f"- {message}" for message in preview.result.warnings)
             if QtWidgets.QMessageBox.question(
                 self, "Confirm training", confirm,
                 QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,

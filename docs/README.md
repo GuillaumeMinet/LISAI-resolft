@@ -17,6 +17,7 @@
 - [Data organization](data_organization.md)
 - [Training submission snapshots](training_submission_snapshots.md)
 - [Noise-model calibration](noise_model_calibration.md)
+- [Noise Models workspace](noise_models_workspace.md) — browsing and three-stage creation UI
 
 ## Inference and architecture
 

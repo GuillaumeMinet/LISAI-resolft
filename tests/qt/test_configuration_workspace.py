@@ -104,7 +104,7 @@ def test_discard_prompt_and_reset(qapp, environment, monkeypatch):
     panel.close()
 
 
-def test_invalid_raw_yaml_is_preserved_and_noise_tool_is_internal(qapp, environment):
+def test_invalid_raw_yaml_is_preserved_and_noise_tool_requests_host_navigation(qapp, environment):
     settings, path = environment
     panel = TrainingConfigurationWorkspace(settings)
     _click_item(panel)
@@ -116,11 +116,11 @@ def test_invalid_raw_yaml_is_preserved_and_noise_tool_is_internal(qapp, environm
     panel.editor.raw.setPlainText(path.read_text())
     panel.editor.tabs.setCurrentIndex(1)
     assert panel.editor.guided.isEnabled()
+    requests = []
+    panel.manageNoiseModelsRequested.connect(lambda: requests.append(True))
     panel.open_noise_models()
-    assert panel.stack.currentWidget() is panel.noise_page
-    panel.back_from_tools()
-    assert panel.stack.currentWidget() is panel.editor_page
-    panel.use_noise_model("calibrated")
+    assert requests == [True]
+    assert panel.use_noise_model("calibrated")
     assert panel.document.read_field(("noise_model", "name")) == "calibrated"
     panel.close()
 

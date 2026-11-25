@@ -57,7 +57,8 @@ from .prepared_data import (PreparedInputOption, PreparedReadiness, PreparedData
                             list_prepared_inputs, preview_prepared_dataset_change,
                             apply_prepared_dataset_change)
 from .workspace import create_workspace, validate_workspace
-from .noise_models import NoiseModelEntry, list_noise_model_entries
+from .noise_models import (NoiseModelEntry, list_noise_model_entries,
+                           noise_model_normalization_warning)
 from .runs import RunFilters, RunQueryResult, RunSummary, list_runs
 from .jobs import TrainingLaunchRequest, JobSnapshot
 from .inference import InferenceSelection, resolve_inference_selection
@@ -95,7 +96,7 @@ __all__ = [
     "preview_dataset_change", "apply_dataset_change",
     "SavedTrainingPlan", "plan_for_saved_training_config",
     "quick_hdn_training_command", "quick_hdn_training_document", "plan_for_training_config",
-    "training_command", "NoiseModelEntry", "list_noise_model_entries",
+    "training_command", "NoiseModelEntry", "list_noise_model_entries", "noise_model_normalization_warning",
     "TrainingLaunchRequest", "JobSnapshot",
     "RunFilters", "RunQueryResult", "RunSummary", "list_runs",
     "InferenceSelection", "resolve_inference_selection", "InferenceProvenance",
