@@ -137,9 +137,9 @@ class ReconMltplSnrPipeline(BasePipeline[ReconMltplSnrConfig]):
 
         gt_types = self.cfg.gt_types or []
         if "snr0" in gt_types:
-            outs.append(OutputDecl(key="gt_snr0", axes="YX", role="gt"))
+            outs.append(OutputDecl(key="gt_snr0", axes="YX", role="gt", data_format_override="single"))
         if "avg" in gt_types:
-            outs.append(OutputDecl(key="gt_avg", axes="YX", role="gt"))
+            outs.append(OutputDecl(key="gt_avg", axes="YX", role="gt", data_format_override="single"))
 
         return OutputSpec(outputs=tuple(outs), save_at_root=False)
 

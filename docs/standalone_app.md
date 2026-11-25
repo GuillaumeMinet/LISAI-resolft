@@ -43,7 +43,8 @@ training/inference/model operations.
 Training contains **Train and Restore**, **Develop and Benchmark** and
 **Jobs**. The two setup pages have independently editable Data and
 Configuration sections with a persistent right-hand launch summary, while
-Jobs owns the single live training monitor and real completed-run history.
+Jobs owns the single live training monitor and metadata-backed run history,
+including failed and stopped runs, with search, dataset, status and recent filters.
 The default UI is **not** the older Data → Configuration → Training
 three-stage widget. See [Standalone training](standalone_training.md).
 

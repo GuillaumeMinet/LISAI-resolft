@@ -1,9 +1,25 @@
-# Benchmark datasets: registration, preparation and selection
+# Benchmark datasets: import, preparation and selection
 
 Develop and Benchmark uses registered source recordings and explicitly selected
 prepared inputs (and optional targets). The standalone Training → Develop and
-Benchmark → **Data** section offers **Use existing** and **Create / import /
-prepare**. Underneath the GUI, the services use the existing dataset registry,
+Benchmark → **Data** section offers **Browse prepared datasets** and **Import / prepare data**.
+Import / prepare has two distinct steps:
+
+1. **Import data:** enter a *new* dataset name, source type, YX/TYX format and
+   TIFF files or folder. Import creates the registered `dump/` source without
+   preprocessing. Registering files already placed in the workspace dump folder
+   and adding a source type to an existing dataset remain explicit advanced
+   options. A successful import offers **Prepare this dataset**.
+2. **Prepare data:** choose a registered source that lacks a ready prepared input,
+   select a compatible pipeline, load/edit its YAML, then validate/preview and
+   run. Existing prepared sources are absent from the default choices. The
+   **Reprocess already prepared datasets (advanced)** checkbox includes them;
+   overwriting existing output still requires an exact-directory confirmation.
+   A successful preparation offers **Use prepared data for training**, returning
+   to Dataset Library for explicit input/GT selection. No source YAML or
+   training session is changed merely by navigating between these steps.
+
+Underneath the GUI, the services use the existing dataset registry,
 preprocessing pipelines, `PreprocessRun` and training config resolver. They do
 not duplicate preprocessing or split logic.
 
@@ -11,7 +27,8 @@ not duplicate preprocessing or split logic.
 
 ```python
 from pathlib import Path
-from lisai.application import register_training_dataset_source, list_registered_sources
+from lisai.application import (register_training_dataset_source, list_registered_sources,
+                               list_dataset_preparation_candidates)
 
 source = register_training_dataset_source(
     settings=settings,
@@ -23,6 +40,7 @@ source = register_training_dataset_source(
 )
 print(source.source_root, source.n_files)
 print(list_registered_sources(settings, "Vimentin_benchmark"))
+print(list_dataset_preparation_candidates(settings))  # imports still awaiting preparation
 ```
 
 Copies are staged and published without overwriting an existing source folder. **Alternatively, omit `inputs`** to register source recordings already present at the configured `dump/recon` path (including nested role folders such as `resolft/` and `conf/`). The `sources.recon` registry entry records the source location, format, axes and physical TIFF count; it does **not** populate `outputs.recon` or imply the data is prepared.
@@ -47,7 +65,9 @@ Vimentin_benchmark:
 
 The real registry remains flat. Existing `outputs`, defaults and user descriptions survive preprocessing. Existing legacy registries with no `sources` are not rewritten when viewed; the source listing can infer physical dump folders for supported old entries.
 
-The API requires a distinct dataset name and rejects implicit overwriting or converting an unregistered quick snapshot into a registered dataset. Quick snapshots remain unregistered; explicit promotion is deferred.
+The ordinary Import UI starts with a distinct dataset name; the service also
+supports explicitly adding a different source type to an existing dataset.
+The API rejects implicit overwriting or converting an unregistered quick snapshot into a registered dataset. Quick snapshots remain unregistered; explicit promotion is deferred.
 
 ## 2. Preprocessing: preview, then run the existing engine
 
@@ -112,9 +132,21 @@ nonempty `train/` and `val/` TIFF folders. There is no requirement for
 preprocessing log verification or TIFF decoding during discovery. `test/` is
 optional. A **Not preprocessed** output remains visible but cannot be selected.
 Roles and supported data formats determine whether a preprocessed stream can
-be used as an input/GT; matching filenames and scientific compatibility are
-validated when choosing a training pair or launching training. Root-level
-outputs have `output_path=""`.
+be selected as an input or GT. Paired outputs must share the prepared root and
+have matching filenames in every split, but **their data formats need not be
+identical**. The training YAML's `data.data_format` follows the **input**, not
+the GT. For `recon_mltpl_snr`, `inp_single`, `gt_snr0` and `gt_avg` are YX
+single-image streams, whereas `inp_mltpl_snr` is a TYX multi-SNR stream. Older
+registry declarations with `axes: YX` but no format override are interpreted as
+`single` without rewriting the registry or preprocessing the TIFFs again.
+
+Input/GT combinations not known to work with the current loader (notably TYX
+timelapse input with YX single-image GT) produce a **non-blocking compatibility
+warning** in Dataset Library and the Training overview/launch confirmation.
+The user may proceed, but training may fail or pair targets incorrectly; the
+selection warning is not scientific validation of the loaded arrays. Actual
+TIFF shape/semantic compatibility remains the responsibility of the loader.
+Root-level outputs have `output_path=""`.
 
 For supervised tasks, select both an input output key and a compatible `gt` output key; the service does not guess when multiple candidates exist.
 

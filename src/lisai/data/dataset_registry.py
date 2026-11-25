@@ -128,13 +128,22 @@ def registry_data_format_for_output(
     data_type: str | None,
     value: Any,
 ) -> str | None:
-    """Return the loader format for an output, honoring explicit overrides."""
+    """Return the output loader format, honoring overrides and declared YX axes.
+
+    Old multi-SNR registries sometimes omit per-output overrides for 2D
+    reference images. These are single images, not multi-SNR stacks. Unknown
+    axes retain the dataset-level format for backwards compatibility.
+    """
     fallback = info.get(DATA_FORMAT_KEY)
     fallback_format = str(fallback) if fallback is not None else None
     if value is None:
         return fallback_format
 
     outputs = registry_value_for_data_type(info, "outputs", data_type)
+    if not isinstance(outputs, list):
+        # Older registries may contain typed structure declarations but no
+        # modern outputs section; retain any declared axes from that section.
+        outputs = registry_value_for_data_type(info, "structure", data_type)
     if not isinstance(outputs, list):
         return fallback_format
 
@@ -145,7 +154,11 @@ def registry_data_format_for_output(
         if text not in {str(output.get("key")), str(output.get("path"))}:
             continue
         override = output.get(DATA_FORMAT_OVERRIDE_KEY)
-        return str(override) if override is not None else fallback_format
+        if override is not None:
+            return str(override)
+        if str(output.get("axes", "")).upper() == "YX":
+            return "single"
+        return fallback_format
     return fallback_format
 
 

@@ -7,9 +7,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Sequence
+from typing import TYPE_CHECKING, Any, Sequence
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from .dataset_sources import RegisteredSource
 
 
 @dataclass(frozen=True)
@@ -35,6 +38,57 @@ class TrainingDatasetEntry:
     quick_recording_count: int
     source_data_types: tuple[str, ...] = ()
     prepared_data_types: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class DatasetPreparationCandidate:
+    """Registered source recordings that may be prepared or reprocessed.
+
+    Readiness is evaluated *per source data type*. A dataset with prepared
+    recon inputs and a newly registered, unprepared second source is still
+    offered for preparing that second source. Nothing here changes the registry.
+    """
+
+    name: str
+    sources: tuple[RegisteredSource, ...]
+    pending_types: tuple[str, ...]
+    prepared_types: tuple[str, ...]
+
+    @property
+    def needs_preparation(self) -> bool:
+        return bool(self.pending_types)
+
+
+def list_dataset_preparation_candidates(
+    settings, *, include_prepared: bool = False,
+) -> tuple[DatasetPreparationCandidate, ...]:
+    """List imported source datasets, excluding fully prepared ones by default.
+
+    A source type is prepared when at least one registered *input* output has
+    real train/val TIFFs. Preprocessing readiness is not inferred from a log
+    or a generic registry flag. This is a browsing aid, not a replacement for
+    ``preview_preprocessing`` or its overwrite protections.
+    """
+    from .dataset_sources import list_registered_sources
+    from .prepared_data import list_prepared_inputs
+
+    result = []
+    for entry in list_training_datasets(settings):
+        if not entry.for_training:
+            continue
+        sources = list_registered_sources(settings, entry.name)
+        if not sources:
+            continue
+        prepared = {output.data_type for output in list_prepared_inputs(settings, entry.name)
+                    if output.role == "inp" and output.ready_for_training}
+        source_types = {source.data_type for source in sources}
+        pending = tuple(sorted(source_types - prepared))
+        if not include_prepared and not pending:
+            continue
+        result.append(DatasetPreparationCandidate(
+            entry.name, sources, pending, tuple(sorted(source_types & prepared)),
+        ))
+    return tuple(result)
 
 
 @dataclass(frozen=True)
@@ -192,6 +246,7 @@ def apply_dataset_change(document, preview: DatasetChangePreview) -> None:
     document.replace_text(text)
 
 
-__all__ = ["TrainingRecording", "TrainingDatasetEntry", "DatasetChangePreview",
+__all__ = ["TrainingRecording", "TrainingDatasetEntry", "DatasetPreparationCandidate",
+           "list_dataset_preparation_candidates", "DatasetChangePreview",
            "list_training_datasets", "training_recording_sources",
            "preview_dataset_change", "apply_dataset_change"]

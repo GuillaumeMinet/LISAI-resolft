@@ -191,3 +191,24 @@ def test_start_from_unmodified_sources_needs_no_save_or_manual_preview(app, setu
     assert discover_jobs(queue_root=default_queue_root(paths=Paths(settings))) == ((), ())
     # The confirmation mock is restored before window closure; no dirty YAML.
     window.close()
+
+
+def test_benchmark_overview_keeps_advisory_warning_visible(app, setup):
+    settings, _ = setup
+    from lisai.application.prepared_data import PreparedTrainingSelection, PreparedReadiness
+    from lisai.qt.training.overview import TrainingOverviewWidget
+    overview = TrainingOverviewWidget(settings, workflow="benchmark")
+    selection = PreparedTrainingSelection(
+        dataset_name="some_dataset", data_type="recon",
+        input_key="inp_tl", target_key="gt_avg",
+        data_subfolder="preprocess/recon", input="inp_tl", target="gt_avg",
+        data_format="timelapse", readiness=PreparedReadiness.PREPROCESSED,
+        warnings=("Input/GT compatibility: timelapse target pairing not fully supported.",),
+        revision="revision",
+    )
+    overview._data_changed(selection)
+    assert not overview.data_warning.isHidden()
+    assert "timelapse" in overview.data_warning.text()
+    assert "Warning:" in overview.data_warning.text()
+    assert "Cannot launch" not in overview.validation.text()
+    overview.close()

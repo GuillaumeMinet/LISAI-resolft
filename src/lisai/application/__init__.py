@@ -21,7 +21,8 @@ from .config_editor import (
 )
 from .config_document import TrainingConfigDocument
 from .configs import (list_config_sources, open_existing_document, create_document_from_source)
-from .datasets import (TrainingRecording, TrainingDatasetEntry, DatasetChangePreview,
+from .datasets import (TrainingRecording, TrainingDatasetEntry, DatasetPreparationCandidate,
+                       list_dataset_preparation_candidates, DatasetChangePreview,
                        list_training_datasets, training_recording_sources,
                        preview_dataset_change, apply_dataset_change)
 from .training_setup import (EffectiveTrainingSetup, compose_training_setup, revalidate_training_setup)
@@ -51,11 +52,13 @@ from .preprocessing import (PreprocessPipelineOption, PreprocessConfigSource,
                             run_preprocessing)
 from .prepared_data import (PreparedInputOption, PreparedReadiness, PreparedDatasetChangePreview,
                             PreparedTrainingSelection, select_prepared_training_data,
+                            prepared_pair_compatibility_warnings,
                             validate_prepared_training_selection,
                             list_prepared_inputs, preview_prepared_dataset_change,
                             apply_prepared_dataset_change)
 from .workspace import create_workspace, validate_workspace
 from .noise_models import NoiseModelEntry, list_noise_model_entries
+from .runs import RunFilters, RunQueryResult, RunSummary, list_runs
 from .jobs import TrainingLaunchRequest, JobSnapshot
 from .inference import InferenceSelection, resolve_inference_selection
 from .inference_io import (InferenceProvenance, TiffInputInfo, load_inference_tiff,
@@ -72,6 +75,7 @@ __all__ = [
     "preview_preprocessing", "run_preprocessing",
     "PreparedInputOption", "PreparedReadiness", "PreparedDatasetChangePreview", "list_prepared_inputs",
     "PreparedTrainingSelection", "select_prepared_training_data", "validate_prepared_training_selection",
+    "prepared_pair_compatibility_warnings",
     "preview_prepared_dataset_change", "apply_prepared_dataset_change",
     "create_workspace", "validate_workspace",
     "QuickTrainingRequest", "QuickTrainingPreflight", "RestorePlan", "RestoreResult",
@@ -85,13 +89,15 @@ __all__ = [
     "list_user_training_configs", "managed_training_config_path", "save_training_yaml_text",
     "validate_training_yaml_text", "validate_training_yaml_authoring", "TrainingConfigDocument",
     "list_config_sources", "open_existing_document", "create_document_from_source",
-    "TrainingRecording", "TrainingDatasetEntry", "DatasetChangePreview",
+    "TrainingRecording", "TrainingDatasetEntry", "DatasetPreparationCandidate",
+    "list_dataset_preparation_candidates", "DatasetChangePreview",
     "list_training_datasets", "training_recording_sources",
     "preview_dataset_change", "apply_dataset_change",
     "SavedTrainingPlan", "plan_for_saved_training_config",
     "quick_hdn_training_command", "quick_hdn_training_document", "plan_for_training_config",
     "training_command", "NoiseModelEntry", "list_noise_model_entries",
     "TrainingLaunchRequest", "JobSnapshot",
+    "RunFilters", "RunQueryResult", "RunSummary", "list_runs",
     "InferenceSelection", "resolve_inference_selection", "InferenceProvenance",
     "TiffInputInfo", "load_inference_tiff", "save_prediction_tiff",
 ]

@@ -259,6 +259,37 @@ def _get_option(settings, dataset_name: str, data_type: str, key: str) -> Prepar
     return options[0]
 
 
+def prepared_pair_compatibility_warnings(
+    input_opt: PreparedInputOption, target_opt: PreparedInputOption,
+) -> tuple[str, ...]:
+    """Advisory loader compatibility for a prepared input/GT pair.
+
+    The YAML has one ``data.data_format`` describing the input. Pairing is
+    validated independently of this advisory; unsupported or unverified
+    combinations remain selectable until loaders have explicit target rules.
+    No TIFFs are decoded by this check.
+    """
+    source = input_opt.data_format
+    target = target_opt.data_format
+    if source == target:
+        return ()
+    # Multi-SNR loading selects planes from the input stack and can broadcast
+    # a YX reference across selected SNR indices.
+    if source == "mltpl_snr" and target == "single" and target_opt.axes.upper() == "YX":
+        return ()
+    if source == "timelapse" and target == "single" and target_opt.axes.upper() == "YX":
+        return (
+            "Input/GT compatibility: timelapse input with a single-image GT "
+            "is not fully supported by the current temporal loader. "
+            "Training may fail or pair targets incorrectly; inspect the loaded data.",
+        )
+    return (
+        f"Input/GT compatibility: {source} input with {target} GT has not "
+        "been verified with the current training loader. Training may fail "
+        "or pair targets incorrectly; inspect the loaded data.",
+    )
+
+
 def _validate_pairing(input_opt: PreparedInputOption, target_opt: PreparedInputOption) -> None:
     """The paired loader matches files by name, not by inventory counts alone."""
     for split in ("train", "val", "test"):
@@ -296,6 +327,8 @@ def preview_prepared_dataset_change(
     if target is not None and target_key == input_key:
         raise ValueError("Input and target must be different prepared outputs.")
     if target is not None:
+        if target.preprocess_root != inp.preprocess_root:
+            raise ValueError("Input and target must use the same preprocessing root.")
         _validate_pairing(inp, target)
     old_data = cfg["data"]
     old_paired = bool(old_data.get("paired", False))
@@ -326,7 +359,10 @@ def preview_prepared_dataset_change(
     }
     changes = tuple((path, document.read_field(path), new)
                     for path, new in desired.items() if document.read_field(path) != new)
-    warnings = tuple(dict.fromkeys((*inp.warnings, *(target.warnings if target else ()))))
+    warnings = tuple(dict.fromkeys((
+        *inp.warnings, *(target.warnings if target else ()),
+        *(prepared_pair_compatibility_warnings(inp, target) if target else ()),
+    )))
     return PreparedDatasetChangePreview(
         dataset_name, data_type, input_key, target_key, changes, warnings,
         hashlib.sha256(original.encode("utf-8")).hexdigest(),
@@ -412,13 +448,16 @@ def select_prepared_training_data(
         target = _get_option(settings, dataset_name, data_type, target_key)
         if target.role != "gt" or not target.ready_for_training:
             raise ValueError(f"Target {target_key!r} is not ready: {'; '.join(target.warnings)}")
-        if target.preprocess_root != inp.preprocess_root or target.data_format != inp.data_format:
-            raise ValueError("Input and target must use the same preprocessing root and data format.")
+        if target.preprocess_root != inp.preprocess_root:
+            raise ValueError("Input and target must use the same preprocessing root.")
         _validate_pairing(inp, target)
     paths = Paths(settings)
     dataset_dir = paths.dataset_dir(dataset_name=dataset_name, usage="training").resolve()
     relative = inp.preprocess_root.relative_to(dataset_dir).as_posix()
-    warnings = tuple(dict.fromkeys((*inp.warnings, *(target.warnings if target else ()))))
+    warnings = tuple(dict.fromkeys((
+        *inp.warnings, *(target.warnings if target else ()),
+        *(prepared_pair_compatibility_warnings(inp, target) if target else ()),
+    )))
     readiness = PreparedReadiness.PREPROCESSED
     return PreparedTrainingSelection(
         dataset_name, data_type, input_key, target_key, relative,
@@ -445,7 +484,7 @@ def validate_prepared_training_selection(
 
 __all__ = [
     "PreparedInputOption", "PreparedReadiness", "PreparedDatasetChangePreview",
-    "PreparedTrainingSelection", "list_prepared_inputs",
+    "PreparedTrainingSelection", "list_prepared_inputs", "prepared_pair_compatibility_warnings",
     "preview_prepared_dataset_change", "apply_prepared_dataset_change",
     "select_prepared_training_data", "validate_prepared_training_selection",
 ]

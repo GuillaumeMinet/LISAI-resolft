@@ -125,6 +125,8 @@ def test_timelapse_pipelines_via_service(tmp_path, pipeline, format_, settings_d
         assert by_key["inp_single"].data_format == "single"
         assert by_key["inp_mltpl_snr"].data_format == "mltpl_snr"
         assert by_key["gt_avg"].role == "gt"
+        assert by_key["gt_avg"].data_format == "single"
+        assert by_key["gt_snr0"].data_format == "single"
 
 
 def test_paired_pipeline_via_service(tmp_path):

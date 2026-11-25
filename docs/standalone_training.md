@@ -51,7 +51,15 @@ See [Quick snapshots](quick_training_snapshots.md),
 ## Develop and Benchmark
 
 The expanded **Data** section provides **Use existing** registered dataset
-selection and **Create / import / prepare** management. Dataset Library
+selection and **Import / prepare data** management. **Import data** starts
+with a blank dataset name and adds source TIFFs under `dump/`, without
+preprocessing. **Prepare data** offers imported sources that do not yet have
+ready prepared inputs, and loads a compatible preprocessing YAML for review.
+**Reprocess already prepared datasets (advanced)** explicitly reveals prepared
+sources; preflight and exact output-directory overwrite confirmation remain
+mandatory. After a successful import, **Prepare this dataset** opens step 2;
+after preparation, **Use prepared data for training** returns to the browser
+without silently selecting input/GT or changing YAML. Dataset Library
 shows registered sources, output streams, roles, formats, train/validation/test
 counts, and selectable input/ground truth. An output is **Preprocessed** when
 it has nonempty `train/` and `val/` TIFF directories; `test/` is optional.
@@ -100,13 +108,22 @@ See [Submission snapshots](training_submission_snapshots.md).
 ## Jobs
 
 Both workflows share one `TrainingJobsWidget`, one `TrainingSession`, and one
-live `TrainingMonitorWidget`. Jobs shows the current local process and actual
-completed runs found on disk; its log is real session output or available
-saved log text. Stop / Force Stop confirmation, run-folder navigation and
+live `TrainingMonitorWidget`. Jobs shows the current local process and all
+metadata-backed training runs, including failed or stopped runs without a
+checkpoint. Search by run/experiment name, filter by dataset or stored status,
+and choose Recent 25 / Recent 100 / All. Refresh resynchronizes disk history;
+editing filters only queries the cached snapshot. A stale/crashed heartbeat is
+identified in the display, without changing the stored status. Invalid run
+metadata is reported but skipped. The active local session stays visible even
+when its dataset/status is excluded by the filters. Jobs uses real session
+output or saved log text when present. Stop / Force Stop confirmation, run-folder navigation and
 clearing a finished local session live here, rather than duplicated inside
 the overview. There is at most one active local training process. Training
 curves and Queue tabs are explicitly informational until actual providers
 exist; there are no fabricated histories or synthetic training curves.
+The historical list uses the public Qt-free `lisai.application.runs.list_runs`
+interface (see [Run selectors](run_selectors.md)); this does not loosen the
+checkpoint requirements for inference/restoration.
 
 ## Embedding and verification
 

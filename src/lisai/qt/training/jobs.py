@@ -8,6 +8,8 @@ from __future__ import annotations
 from qtpy import QtCore, QtGui, QtWidgets
 
 from lisai.application.jobs import LocalTrainingJobs
+from lisai.application.runs import RunFilters
+from lisai.runs.schema import RUN_STATUSES
 from lisai.qt.training.monitor import TrainingMonitorWidget
 
 
@@ -52,18 +54,48 @@ class TrainingJobsWidget(QtWidgets.QWidget):
         left_title = QtWidgets.QLabel("Training jobs", left)
         left_title.setObjectName("jobsPanelTitle")
         left_layout.addWidget(left_title)
+        # Compact filters: search + dataset + status + recent limit. The active
+        # local session stays visible regardless of history filters.
+        filters = QtWidgets.QGroupBox("Filter runs", left)
+        filter_layout = QtWidgets.QVBoxLayout(filters)
+        filter_layout.setSpacing(5)
+        self.search_edit = QtWidgets.QLineEdit(filters)
+        self.search_edit.setObjectName("jobSearchEdit")
+        self.search_edit.setPlaceholderText("Search experiment or run ID…")
+        self.search_edit.setAccessibleName("Search saved training runs")
+        filter_layout.addWidget(self.search_edit)
+        self.dataset_filter = QtWidgets.QComboBox(filters)
+        self.dataset_filter.setObjectName("jobDatasetFilter")
+        self.dataset_filter.setAccessibleName("Filter saved runs by dataset")
+        filter_layout.addWidget(self.dataset_filter)
+        opts = QtWidgets.QHBoxLayout()
+        self.status_filter = QtWidgets.QComboBox(filters)
+        self.status_filter.setObjectName("jobStatusFilter")
+        self.status_filter.setAccessibleName("Filter saved runs by status")
+        self.status_filter.addItem("All statuses", None)
+        for code in RUN_STATUSES:
+            self.status_filter.addItem(code.replace("_", " ").capitalize(), code)
+        opts.addWidget(self.status_filter, 2)
+        self.recent_filter = QtWidgets.QComboBox(filters)
+        self.recent_filter.setObjectName("jobRecentFilter")
+        self.recent_filter.setAccessibleName("Number of recent saved runs")
+        for label, limit in (("Recent 25", 25), ("Recent 100", 100), ("All", None)):
+            self.recent_filter.addItem(label, limit)
+        opts.addWidget(self.recent_filter, 1)
+        filter_layout.addLayout(opts)
+        left_layout.addWidget(filters)
         self.job_list = QtWidgets.QListWidget(left)
         self.job_list.setObjectName("trainingJobList")
         self.job_list.setSpacing(3)
         self.job_list.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         left_layout.addWidget(self.job_list, 1)
         self.catalog_message = QtWidgets.QLabel(
-            "Only the current local session and discovered completed runs appear here. "
-            "A future scheduler can use the same list.", left)
+            "Browse recorded training runs, including failed and stopped. "
+            "The active local session is always shown; the queue is separate.", left)
         self.catalog_message.setObjectName("trainingHint")
         self.catalog_message.setWordWrap(True)
         left_layout.addWidget(self.catalog_message)
-        refresh = QtWidgets.QPushButton("Refresh completed runs", left)
+        refresh = QtWidgets.QPushButton("Refresh runs", left)
         refresh.clicked.connect(self.refresh_history)
         left_layout.addWidget(refresh)
         self.splitter.addWidget(left)
@@ -90,7 +122,7 @@ class TrainingJobsWidget(QtWidgets.QWidget):
         attributes = QtWidgets.QHBoxLayout()
         self.dataset = self._metric(attributes, "DATASET")
         self.run = self._metric(attributes, "RUN")
-        self.config = self._metric(attributes, "CONFIG")
+        self.config = self._metric(attributes, "MODEL / CONFIG")
         detail.addLayout(attributes)
         self.message = QtWidgets.QLabel("", detail_frame)
         self.message.setWordWrap(True)
@@ -138,10 +170,15 @@ class TrainingJobsWidget(QtWidgets.QWidget):
         self.splitter.setStretchFactor(1, 1)
 
         self.job_list.currentItemChanged.connect(self._selected)
+        self.search_edit.textChanged.connect(self._filter_changed)
+        self.dataset_filter.currentIndexChanged.connect(self._filter_changed)
+        self.status_filter.currentIndexChanged.connect(self._filter_changed)
+        self.recent_filter.currentIndexChanged.connect(self._filter_changed)
         self.session.started_new.connect(self._session_started)
         self.session.changed.connect(self._session_changed)
         self.session.completed.connect(self._completed)
         self.provider.refresh()
+        self._sync_datasets()
         self.refresh()
 
     @staticmethod
@@ -174,8 +211,27 @@ class TrainingJobsWidget(QtWidgets.QWidget):
         layout.addStretch()
         return panel
 
+    def _sync_datasets(self):
+        previous = self.dataset_filter.currentData()
+        self.dataset_filter.blockSignals(True)
+        self.dataset_filter.clear()
+        self.dataset_filter.addItem("All datasets", None)
+        for name in self.provider.available_datasets:
+            self.dataset_filter.addItem(name, name)
+        idx = self.dataset_filter.findData(previous)
+        self.dataset_filter.setCurrentIndex(idx if idx >= 0 else 0)
+        self.dataset_filter.blockSignals(False)
+
+    def _filter_changed(self, *_):
+        self.provider.set_filters(RunFilters(
+            text=self.search_edit.text(), dataset=self.dataset_filter.currentData(),
+            status=self.status_filter.currentData(), recent=self.recent_filter.currentData(),
+        ))
+        self.refresh()
+
     def refresh_history(self):
         self.provider.refresh()
+        self._sync_datasets()
         self.refresh()
 
     def refresh(self):
@@ -186,7 +242,8 @@ class TrainingJobsWidget(QtWidgets.QWidget):
         self.job_list.clear()
         selected_row = 0
         for index, job in enumerate(self.provider.jobs()):
-            label = f"{job.label}\n{job.status.capitalize()} · {job.dataset or 'No dataset'}"
+            display = (job.display_status or job.status).capitalize()
+            label = f"{job.label}\n{display} · {job.dataset or 'No dataset'}"
             item = QtWidgets.QListWidgetItem(label)
             item.setData(QtCore.Qt.UserRole, job.key)
             item.setToolTip(job.message or str(job.run_dir or ""))
@@ -197,8 +254,12 @@ class TrainingJobsWidget(QtWidgets.QWidget):
             self.job_list.setCurrentRow(selected_row)
             self.provider.select(self.job_list.currentItem().data(QtCore.Qt.UserRole))
         self.job_list.blockSignals(False)
-        self.catalog_message.setText(self.provider.catalog_error or
-            "Current local process and actual completed runs. The queue is not connected.")
+        invalid_count = self.provider.invalid_metadata_count
+        shown = sum(not job.is_local for job in self.provider.jobs())
+        note = f"Showing {shown} of {self.provider.history_total} recorded runs."
+        if invalid_count:
+            note += f" Skipped {invalid_count} unreadable metadata file(s)."
+        self.catalog_message.setText(self.provider.catalog_error or note)
         self._render_selected()
 
     def _selected(self, current, _previous):
@@ -210,7 +271,9 @@ class TrainingJobsWidget(QtWidgets.QWidget):
         job = self.provider.selected_job()
         if job is None:
             self.title.setText("No training jobs")
-            self.subtitle.setText("Start training from either workflow.")
+            self.subtitle.setText("No runs match these filters." if
+                                  self.provider.history_total else
+                                  "Start training from either workflow.")
             self.status.setText("Idle")
             self.message.setText(self.provider.catalog_error or "")
             for widget in (self.dataset, self.run, self.config):
@@ -223,7 +286,7 @@ class TrainingJobsWidget(QtWidgets.QWidget):
         self.title.setText(job.label)
         self.subtitle.setText(f"{job.workflow or 'Local training'} · "
                               f"{job.mode or 'training'}")
-        self.status.setText(job.status.capitalize())
+        self.status.setText((job.display_status or job.status).capitalize())
         self.status.setProperty("jobStatus", job.status)
         self.status.style().unpolish(self.status)
         self.status.style().polish(self.status)
@@ -277,7 +340,8 @@ class TrainingJobsWidget(QtWidgets.QWidget):
             self, "Local training backend",
             "LISAI uses one QProcess TrainingSession shared by both training workflows.\n"
             "Start freezes the effective YAML in submitted_configs; it does not create "
-            "a scheduler queue job. Saved completed runs are read from the workspace.")
+            "a scheduler queue job. Saved training history (including failed and "
+            "stopped runs) is queried from the workspace metadata.")
 
 
 __all__ = ["TrainingJobsWidget"]

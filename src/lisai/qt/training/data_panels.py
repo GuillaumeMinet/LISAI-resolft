@@ -277,7 +277,7 @@ class BenchmarkTrainingDataWidget(QtWidgets.QWidget):
         # Keep the existing registry browser and its detailed output table.
         self.library = DatasetLibraryWidget(settings, self)
         layout.addWidget(self.library, 1)
-        self.status = QtWidgets.QLabel("Use existing prepared data, or create/import/prepare a dataset.", self)
+        self.status = QtWidgets.QLabel("Browse prepared data or import TIFFs, then prepare them in a separate step.", self)
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
         self.library.selectionPicked.connect(self._selected)

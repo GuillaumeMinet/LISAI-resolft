@@ -169,3 +169,40 @@ lisai runs open <external-run-name> --kind external --dataset <dataset>
 ```
 
 They are intended for inspection and comparison of imported evaluation outputs. They are not valid selectors for `lisai evaluate`, `lisai apply`, `lisai continue`, `lisai runs plot`, or `lisai runs promote`.
+
+## Python run-history query (without Qt)
+
+For applications and plugins that browse *training history* (including failed
+or stopped runs), use the metadata-only query API instead of the stricter
+checkpoint-bearing catalog used for inference and restoration:
+
+```python
+from lisai.application.runs import RunFilters, list_runs
+
+result = list_runs(settings, filters=RunFilters(dataset="Gag", recent=25))
+for run in result.runs:
+    print(run.name, run.status, run.display_status, run.run_dir)
+```
+
+`RunFilters` supports `text` (run/experiment name, directory or ID), exact
+`dataset`, `status`, `model_subfolder`, `kept`, `run_id`, `run_dir_name`,
+substring `exp_name`, and `recent` (nonnegative limit). `status` filters on the
+*stored* status, while `display_status` also distinguishes stale/crashed
+heartbeats. Results are ordered newest first and include `invalid` metadata
+records and all discovered `datasets` for filter controls. `has_checkpoint`
+checks recognized filenames, **not** loadability or suitability for inference.
+
+To update filters without rescanning the tree, cache a low-level scan:
+
+```python
+from lisai.infra.paths import Paths
+from lisai.runs import scan_runs
+
+snapshot = scan_runs(paths=Paths(settings))
+result = list_runs(settings, scan=snapshot, filters=RunFilters(text="hdn"))
+```
+
+Refresh by calling `list_runs(settings)` or `scan_runs(...)` again. Neither
+operation changes run metadata or inserts a scheduler job. Imported external
+runs remain a separate catalog and are not returned by this training-history
+API.

@@ -93,3 +93,57 @@ def test_catalog_failure_is_diagnostic_not_fabricated_history(tmp_path):
     provider = LocalTrainingJobs(settings, Session(), run_catalog=lambda _: (_ for _ in ()).throw(OSError("disk")))
     assert provider.refresh() == ()
     assert "disk" in provider.catalog_error
+
+
+def test_historical_query_filters_without_rescanning_and_keeps_local_visible(tmp_path, monkeypatch):
+    from lisai.application.runs import RunFilters
+    from lisai.runs.scanner import ScanResults, DiscoveredRun
+    from lisai.runs.schema import RunMetadata
+    import lisai.application.jobs as jobs_module
+
+    settings = create_workspace(tmp_path / "ws")
+    paths = Paths(settings)
+    objects = []
+    for dataset, name, status, run_id in (
+        ("Gag", "hdn_00", "completed", "01ARZ3NDEKTSV4RRFFQ69G5FA0"),
+        ("Actin", "hdn_failed_00", "failed", "01ARZ3NDEKTSV4RRFFQ69G5FA1"),
+        ("Actin", "rcan_00", "stopped", "01ARZ3NDEKTSV4RRFFQ69G5FA2"),
+    ):
+        run_dir = paths.training_datasets_root() / dataset / "runs" / "HDN" / name
+        run_dir.mkdir(parents=True)
+        metadata = RunMetadata.model_validate({
+            "run_id": run_id, "run_name": name, "run_index": 0,
+            "dataset": dataset, "model_subfolder": "HDN", "status": status,
+            "closed_cleanly": True, "created_at": "2026-10-01T00:00:00Z",
+            "updated_at": "2026-10-01T00:00:00Z", "last_heartbeat_at": "2026-10-01T00:00:00Z",
+            "ended_at": "2026-10-01T00:00:00Z",
+            "path": run_dir.relative_to(paths.workspace_root()).as_posix(),
+        })
+        objects.append(DiscoveredRun(metadata, run_dir / ".lisai_run_meta.json", run_dir,
+                                     dataset, "HDN", None, metadata.path))
+
+    scans = []
+    monkeypatch.setattr(jobs_module, "scan_runs", lambda **kwargs: (
+        scans.append(True) or ScanResults(tuple(objects), ())))
+    session = Session()
+    session.has_started = True
+    session.active = True
+    session.plan = SimpleNamespace(dataset_name="Fresh", experiment_name="Training",
+                                   mode="train", config_path=Path("train.yml"))
+    provider = LocalTrainingJobs(settings, session)
+    provider.refresh()
+    assert len(scans) == 1
+    assert provider.available_datasets == ("Actin", "Gag")
+    assert len(provider.jobs()) == 4
+    provider.set_filters(RunFilters(dataset="Actin", status="failed", text="hdn", recent=25))
+    jobs = provider.jobs()
+    assert len(scans) == 1  # No filesystem-wide scan on each UI keystroke.
+    assert len(jobs) == 2 and jobs[0].is_local
+    assert jobs[1].status == "failed" and not jobs[1].has_checkpoint
+    assert provider.selected_job().is_local
+    provider.select(jobs[1].key)
+    assert provider.selected_job() == jobs[1]
+    provider.set_filters(RunFilters(status="stopped"))
+    assert provider.selected_job().is_local  # previous saved run filtered out
+    provider.refresh()
+    assert len(scans) == 2

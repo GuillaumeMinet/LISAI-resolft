@@ -84,7 +84,7 @@ def test_registry_data_format_for_output_uses_override_or_dataset_format():
     assert registry_data_format_for_output(info, "recon", "inp_single") == "single"
 
 
-def test_registry_data_format_for_output_does_not_infer_from_axes_without_override():
+def test_registry_data_format_for_output_infers_single_from_yx_axes_without_override():
     info = {
         "data_format": "mltpl_snr",
         "outputs": {
@@ -94,7 +94,20 @@ def test_registry_data_format_for_output_does_not_infer_from_axes_without_overri
         },
     }
 
+    assert registry_data_format_for_output(info, "recon", "inp_single") == "single"
+    # An explicit override still wins, and unknown axes retain the parent format.
+    info["outputs"]["recon"][0]["data_format_override"] = "timelapse"
+    assert registry_data_format_for_output(info, "recon", "inp_single") == "timelapse"
+    del info["outputs"]["recon"][0]["data_format_override"]
+    del info["outputs"]["recon"][0]["axes"]
     assert registry_data_format_for_output(info, "recon", "inp_single") == "mltpl_snr"
+
+
+def test_registry_data_format_from_legacy_structure_axes():
+    info = {"data_format": "mltpl_snr", "structure": {"recon": [
+        {"key": "gt_avg", "path": "gt_avg", "axes": "YX"},
+    ]}}
+    assert registry_data_format_for_output(info, "recon", "gt_avg") == "single"
 
 
 def test_save_dataset_registry_compacts_numeric_size_ranges(tmp_path: Path):

@@ -1,7 +1,7 @@
 """Reusable Dataset Library and compact session-selection controls.
 
 Browse/select never edits training YAML or registry. Registration and
-preprocessing are explicit actions on the separate Manage tab.
+preprocessing are explicit actions in the separate Import / Prepare view.
 """
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from qtpy import QtCore, QtWidgets
 from lisai.application import (
     list_prepared_inputs, list_registered_sources, list_training_datasets,
     select_prepared_training_data, validate_prepared_training_selection,
+    prepared_pair_compatibility_warnings,
 )
 from lisai.qt.training.preprocessing import DatasetPreparationWidget
 
@@ -110,6 +111,10 @@ class DatasetLibraryWidget(QtWidgets.QWidget):
         fields.addRow("Prepared input:", self.input_combo)
         fields.addRow("Prepared GT (optional):", self.target_combo)
         browse_layout.addLayout(fields)
+        self.compatibility_warning = QtWidgets.QLabel(browse)
+        self.compatibility_warning.setWordWrap(True)
+        self.compatibility_warning.setVisible(False)
+        browse_layout.addWidget(self.compatibility_warning)
         self.selection_status = QtWidgets.QLabel(browse)
         self.selection_status.setWordWrap(True)
         browse_layout.addWidget(self.selection_status)
@@ -118,18 +123,20 @@ class DatasetLibraryWidget(QtWidgets.QWidget):
         buttons.addStretch()
         buttons.addWidget(self.choose_button)
         browse_layout.addLayout(buttons)
-        self.views.addTab(browse, "Browse existing datasets")
+        self.views.addTab(browse, "Browse prepared datasets")
 
         # Reuse the existing preprocessing engine/UI, but remove its legacy apply-to-YAML path.
         self.preparation = DatasetPreparationWidget(settings, self.views, management_only=True)
-        self.views.addTab(self.preparation, "Create / import / prepare")
+        self.views.addTab(self.preparation, "Import / prepare data")
         self.dataset_combo.currentIndexChanged.connect(self._refresh_dataset)
         self.refresh_button.clicked.connect(self.refresh)
         self.input_combo.currentIndexChanged.connect(self._input_changed)
+        self.target_combo.currentIndexChanged.connect(self._pair_changed)
         self.choose_button.clicked.connect(self.choose)
         self.table.itemSelectionChanged.connect(self._show_row_details)
         self.preparation.catalogChanged.connect(self._catalog_changed)
         self.preparation.busyChanged.connect(self._busy_changed)
+        self.preparation.usePreparedRequested.connect(self._browse_prepared_dataset)
         self.refresh()
 
     @property
@@ -143,9 +150,20 @@ class DatasetLibraryWidget(QtWidgets.QWidget):
         self.views.setCurrentIndex(0)
 
     def show_management(self, *, dataset_name=None):
-        if dataset_name:
-            self.preparation.dataset_combo.setCurrentText(dataset_name)
+        """New imports open first; explicit dataset arguments open preparation."""
         self.views.setCurrentIndex(1)
+        if dataset_name:
+            self.preparation.show_prepare(dataset_name)
+        else:
+            self.preparation.show_import()
+
+    def _browse_prepared_dataset(self, name):
+        self.refresh()
+        self.show_browse()
+        index = self.dataset_combo.findData(name)
+        if index >= 0:
+            self.dataset_combo.setCurrentIndex(index)
+            self._refresh_dataset()
 
     def _busy_changed(self, busy):
         self._busy = bool(busy)
@@ -205,7 +223,7 @@ class DatasetLibraryWidget(QtWidgets.QWidget):
                     self.table.setItem(row, col, item)
                 self.table.item(row, 0).setData(QtCore.Qt.UserRole, key)
         else:
-            self.sources.setText("No registered datasets. Use Create / import / prepare to add one.")
+            self.sources.setText("No registered datasets. Use Import / prepare data to add one.")
         with QtCore.QSignalBlocker(self.input_combo), QtCore.QSignalBlocker(self.target_combo):
             self.input_combo.clear()
             self.target_combo.clear()
@@ -240,6 +258,19 @@ class DatasetLibraryWidget(QtWidgets.QWidget):
             self.target_combo.setCurrentIndex(0)
         self.choose_button.setEnabled(not self.is_busy() and input_key is not None)
         self.selection_status.setText("Choose a preprocessed input, optionally a matching GT.")
+        self._pair_changed()
+
+    def _pair_changed(self, *_):
+        source = self.input_combo.currentData()
+        target = self.target_combo.currentData()
+        warnings = ()
+        if source is not None and target is not None and source[0] == target[0]:
+            inp_opt = self._options.get(source)
+            gt_opt = self._options.get(target)
+            if inp_opt is not None and gt_opt is not None:
+                warnings = prepared_pair_compatibility_warnings(inp_opt, gt_opt)
+        self.compatibility_warning.setText("\n".join(f"Warning: {w}" for w in warnings))
+        self.compatibility_warning.setVisible(bool(warnings))
 
     def _show_row_details(self):
         rows = self.table.selectionModel().selectedRows()
@@ -273,6 +304,8 @@ class DatasetLibraryWidget(QtWidgets.QWidget):
             f"Selected {selection.dataset_name} · {source[1]}"
             + (f" → {target[1]}" if target else " (unsupervised)")
             + ". No training YAML was changed."
+            + (" See compatibility warning above." if any(
+                "compatibility" in message.lower() for message in selection.warnings) else "")
         )
         self.selectionPicked.emit(selection)
 

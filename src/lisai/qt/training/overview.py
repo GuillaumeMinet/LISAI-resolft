@@ -168,6 +168,10 @@ class TrainingOverviewWidget(QtWidgets.QWidget):
         self.validation = QtWidgets.QLabel("Choose data and a configuration.", launch_group)
         self.validation.setWordWrap(True)
         launch_layout.addWidget(self.validation)
+        self.data_warning = QtWidgets.QLabel(launch_group)
+        self.data_warning.setWordWrap(True)
+        self.data_warning.setVisible(False)
+        launch_layout.addWidget(self.data_warning)
         self.preview_text = QtWidgets.QPlainTextEdit(launch_group)
         self.preview_text.setReadOnly(True)
         self.preview_text.setPlaceholderText("Validate to review the effective setup before submitting.")
@@ -276,6 +280,10 @@ class TrainingOverviewWidget(QtWidgets.QWidget):
                     if selection else "No prepared dataset selected")
         self.data_card.set_summary(data)
         self.overview_data.setText("DATA\n" + data)
+        warnings = (self.draft.data_selection.warnings
+                    if self.workflow == "benchmark" and self.draft.data_selection else ())
+        self.data_warning.setText("\n".join(f"Warning: {w}" for w in warnings))
+        self.data_warning.setVisible(bool(warnings))
         document = self.configuration.document
         conf = _read_config_summary(document)
         source = document.source_ref or (str(document.save_path) if document.save_path else "Working copy")
@@ -326,9 +334,13 @@ class TrainingOverviewWidget(QtWidgets.QWidget):
                     f"Dataset: {result.plan.dataset_name}\n"
                     f"Mode: {result.plan.mode} · Experiment: {result.plan.experiment_name}\n"
                     + "\n".join(f"{'.'.join(path)}: {old!r} → {new!r}"
-                                for path, old, new in result.field_changes))
+                                for path, old, new in result.field_changes)
+                    + ("\n" if result.warnings else "")
+                    + "\n".join(f"Warning: {w}" for w in result.warnings))
             self.preview_text.setPlainText(description)
-            self.validation.setText("Setup ready. Review and Start training.")
+            self.validation.setText(
+                "Setup validated with advisory warnings. Review them before training."
+                if result.warnings else "Setup ready. Review and Start training.")
         except Exception as exc:
             self.validation.setText(f"Cannot launch: {type(exc).__name__}: {exc}")
             self.preview_text.clear()
@@ -358,6 +370,9 @@ class TrainingOverviewWidget(QtWidgets.QWidget):
                 plan = preview.result.plan
                 confirm = (f"{plan.mode}: {plan.experiment_name} using {plan.dataset_name}?\n"
                            "The effective YAML will be frozen as a submission snapshot.")
+                if preview.result.warnings:
+                    confirm += "\n\nCompatibility / data warnings:\n" + "\n".join(
+                        f"- {message}" for message in preview.result.warnings)
             if QtWidgets.QMessageBox.question(
                 self, "Confirm training", confirm,
                 QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
