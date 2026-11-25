@@ -210,6 +210,22 @@ class LisaiMainWindow(QtWidgets.QMainWindow):
         )
 
     def _check_transition(self, *, closing: bool) -> bool:
+        creator = self.noise_models.creator
+        if creator.is_busy() or creator.preview_busy():
+            QtWidgets.QMessageBox.information(
+                self, "Noise calibration active",
+                "Stop histogram creation or finish the TIFF preview before "
+                + ("closing LISAI." if closing else "changing workspaces."),
+            )
+            return False
+        if creator.has_unsaved_results and QtWidgets.QMessageBox.question(
+            self, "Unsaved noise calibration",
+            "The noise-model creation session has an unsaved histogram. "
+            "Discard it and " + ("close LISAI?" if closing else "change workspaces?"),
+            QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+            QtWidgets.QMessageBox.No,
+        ) != QtWidgets.QMessageBox.Yes:
+            return False
         if self.inference.is_busy() or self.training.is_busy():
             QtWidgets.QMessageBox.information(
                 self, "Operation active",

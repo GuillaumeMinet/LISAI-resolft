@@ -1,7 +1,7 @@
-"""Browse and create shell for noise models, independent of the embedding host.
+"""Reusable noise-model workspace and compact-section creation base.
 
-NM-1 intentionally provides no fake data, histogram, fitting or Save actions.
-Those operations arrive in NM-2/NM-3, with interactive diagnostics in NM-4.
+The NM-2 creation subclass implements TIFF loading and histogram generation;
+GMM fitting and model publication remain separately staged for NM-3.
 """
 from __future__ import annotations
 
@@ -124,7 +124,10 @@ class NoiseModelsWorkspace(QtWidgets.QWidget):
         browse_layout.addWidget(self.use_normalization)
         self.browser.modelSelected.connect(self._apply_requested_model)
         self.mode_tabs.addTab(browse, "Browse models")
-        self.creator = NoiseModelCreationShell(self.mode_tabs)
+        # Local import preserves the lightweight creation-shell class for
+        # compatibility and avoids a module import cycle.
+        from .creation import NoiseModelCreator
+        self.creator = NoiseModelCreator(self.mode_tabs)
         self.mode_tabs.addTab(self.creator, "Create new model")
         self.clear_request_context()
 
@@ -158,12 +161,11 @@ class NoiseModelsWorkspace(QtWidgets.QWidget):
                                         and self.use_normalization.isChecked())
 
     def set_settings(self, settings) -> None:
+        # Reject an unsafe transition before changing the browser's workspace.
+        self.creator.discard_session()
         self.settings = settings
         self.browser.set_settings(settings)
         self.clear_request_context()
-        # NM-1 has no computed, unsaved creation state. Later stages must add
-        # explicit discard and active-operation guards before workspace switch.
-        self.creator.show_step(0)
 
 
 __all__ = ["NoiseModelsWorkspace", "NoiseModelCreationShell"]
