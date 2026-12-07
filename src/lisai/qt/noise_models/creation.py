@@ -15,6 +15,10 @@ from pathlib import Path
 import numpy as np
 from qtpy import QtCore, QtWidgets
 
+from lisai.infra.cancellation import (
+    CANCEL_FILE_ENV, is_cancel_acknowledged, request_cancel,
+)
+
 from lisai.application.noise_calibration import (
     GMMOptions, HistogramOptions, ImagePair, accept_pairs, load_pair_images, plan_tiff_pairs,
 )
@@ -76,6 +80,9 @@ class NoiseModelCreator(NoiseModelCreationShell):
         self.histogram_outdated = False
         self._worker = None
         self._scratch = None
+        self._cancel_file = None
+        self._cancel_requested = False
+        self._force_stop_requested = False
         self._preview_worker = None
         self._preview_arrays = None
         self._preview_pending = False
@@ -413,6 +420,7 @@ class NoiseModelCreator(NoiseModelCreationShell):
             worker = QtCore.QProcess(self)
             self._worker = worker
             worker.setProcessChannelMode(QtCore.QProcess.MergedChannels)
+            self._configure_worker_cancel(worker, root)
             worker.readyReadStandardOutput.connect(self._read_process_output)
             worker.errorOccurred.connect(self._process_error)
             worker.finished.connect(self._process_finished)
@@ -425,11 +433,16 @@ class NoiseModelCreator(NoiseModelCreationShell):
 
     def _gmm_process_finished(self, exit_code, exit_status):
         self._read_process_output()
+        stop_outcome = self._cancel_outcome()
         worker, self._worker = self._worker, None
         self._worker_kind = None
         if worker is not None:
             worker.deleteLater()
         try:
+            if stop_outcome:
+                self.fit_status.setText(f"GMM fitting {stop_outcome}; no model was saved.")
+                self.fit_result_label.setText("No completed GMM from this attempt")
+                return
             if exit_code != 0 or exit_status != QtCore.QProcess.NormalExit:
                 lines = self.fit_log.toPlainText().strip().splitlines()
                 reason = lines[-1] if lines else f"Process exited with code {exit_code}"
@@ -747,6 +760,7 @@ class NoiseModelCreator(NoiseModelCreationShell):
             worker = QtCore.QProcess(self)
             self._worker = worker
             worker.setProcessChannelMode(QtCore.QProcess.MergedChannels)
+            self._configure_worker_cancel(worker, root)
             worker.readyReadStandardOutput.connect(self._read_process_output)
             worker.errorOccurred.connect(self._process_error)
             worker.finished.connect(self._process_finished)
@@ -756,6 +770,22 @@ class NoiseModelCreator(NoiseModelCreationShell):
             self.hist_status.setText(f"Histogram failed: {exc}")
             self._set_running(False)
             self._cleanup_scratch()
+
+    def _configure_worker_cancel(self, worker, scratch_dir: Path):
+        # Per-operation token: never leak cancellation into unrelated processes.
+        self._cancel_file = scratch_dir / "stop.request"
+        self._cancel_requested = False
+        self._force_stop_requested = False
+        environment = QtCore.QProcessEnvironment.systemEnvironment()
+        environment.insert(CANCEL_FILE_ENV, str(self._cancel_file))
+        worker.setProcessEnvironment(environment)
+
+    def _cancel_outcome(self) -> str | None:
+        if self._force_stop_requested:
+            return "force stopped"
+        if self._cancel_file is not None and is_cancel_acknowledged(self._cancel_file):
+            return "stopped"
+        return None
 
     def _set_running(self, running):
         self.generate_button.setEnabled(not running and bool(self.accepted_pairs))
@@ -814,12 +844,16 @@ class NoiseModelCreator(NoiseModelCreationShell):
         if self._worker_kind == "gmm_fit":
             return self._gmm_process_finished(exit_code, exit_status)
         self._read_process_output()
+        stop_outcome = self._cancel_outcome()
         worker = self._worker
         self._worker = None
         self._worker_kind = None
         if worker is not None:
             worker.deleteLater()
         try:
+            if stop_outcome:
+                self.hist_status.setText(f"Histogram computation {stop_outcome}; no result saved.")
+                return
             if exit_status != QtCore.QProcess.NormalExit or exit_code != 0:
                 lines = self.hist_log.toPlainText().strip().splitlines()
                 reason = lines[-1] if lines else f"Worker exited with code {exit_code}"
@@ -850,24 +884,33 @@ class NoiseModelCreator(NoiseModelCreationShell):
             self._cleanup_scratch()
 
     def _cleanup_scratch(self):
+        self._cancel_file = None
+        self._cancel_requested = False
+        self._force_stop_requested = False
         scratch, self._scratch = self._scratch, None
         if scratch is not None:
             scratch.cleanup()
 
     def stop_histogram(self):
         if self.is_busy():
-            self._worker.terminate()
+            self._cancel_requested = True
+            try:
+                request_cancel(self._cancel_file)
+                message = "Stop requested; waiting for a safe computation boundary…"
+            except (OSError, TypeError) as exc:
+                message = f"Could not request graceful stop: {exc}. Use Force stop."
             if self._worker_kind == "gmm_fit":
-                self.fit_status.setText("Stopping GMM fitting…")
+                self.fit_status.setText(message)
                 self.fit_stop.setEnabled(False)
                 self.fit_force.setEnabled(True)
             else:
-                self.hist_status.setText("Stopping histogram worker…")
+                self.hist_status.setText(message)
                 self.cancel_button.setEnabled(False)
                 self.force_button.setEnabled(True)
 
     def force_stop_histogram(self):
         if self.is_busy():
+            self._force_stop_requested = True
             self._worker.kill()
 
     def is_busy(self) -> bool:

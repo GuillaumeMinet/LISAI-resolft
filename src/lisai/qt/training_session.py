@@ -6,6 +6,12 @@ LISAI run-discovery services, a command, and its caller's selected workspace.
 from __future__ import annotations
 
 from pathlib import Path
+from datetime import datetime, timezone
+import tempfile
+
+from lisai.infra.cancellation import (
+    CANCEL_FILE_ENV, is_cancel_acknowledged, request_cancel,
+)
 
 from qtpy import QtCore, QtWidgets
 
@@ -30,6 +36,7 @@ class TrainingSession(QtCore.QObject):
         self.exit_code = None
         self.status_text = "No training running."
         self.run_dir = None
+        self.started_at = None
         self.run_id = None
         self.workspace = None
         self.plan = None
@@ -39,6 +46,10 @@ class TrainingSession(QtCore.QObject):
         self.run_ids_before = set()
         self.log_text = ""
         self.stop_requested = False
+        self._forced_stop = False
+        self._stopped = False
+        self._cancel_scope = None
+        self._cancel_file = None
         self._finalized = True
         self._completion_callback = None
         self.process.readyReadStandardOutput.connect(self._read_output)
@@ -78,10 +89,18 @@ class TrainingSession(QtCore.QObject):
                               if Path(plan.config_path).parent.name == "submitted_configs" else None)
         self.run_ids_before = set(run_ids_before)
         self.run_dir = Path(run_dir) if run_dir is not None else None
+        self.started_at = datetime.now(timezone.utc)
         self.run_id = None
         self.exit_code = None
         self.stop_requested = False
+        self._forced_stop = False
+        self._stopped = False
         self.log_text = ""
+        # Allocate the request file before announcing Start. A slot reacting to
+        # started_new can immediately ask the worker to stop, even while Starting.
+        self._cleanup_cancel_scope()
+        self._cancel_scope = tempfile.TemporaryDirectory(prefix="lisai-training-stop-")
+        self._cancel_file = Path(self._cancel_scope.name) / "stop.request"
         self.has_started = True
         self._finalized = False
         self._completion_callback = on_completed
@@ -89,6 +108,9 @@ class TrainingSession(QtCore.QObject):
         self.status_text = "Launching training in an independent Python process…"
         self.started_new.emit()
         self.process.setWorkingDirectory(str(settings.WORKSPACE_ROOT))
+        environment = QtCore.QProcessEnvironment.systemEnvironment()
+        environment.insert(CANCEL_FILE_ENV, str(self._cancel_file))
+        self.process.setProcessEnvironment(environment)
         self.append_log("Starting: " + " ".join(map(str, command[:4])) + " …\n")
         self.changed.emit()
         try:
@@ -98,6 +120,7 @@ class TrainingSession(QtCore.QObject):
             self.running = False
             self.status_text = f"Cannot launch training process: {exc}"
             self._completion_callback = None
+            self._cleanup_cancel_scope()
             self.changed.emit()
             raise
 
@@ -118,6 +141,8 @@ class TrainingSession(QtCore.QObject):
         self.run_id = None
         self.exit_code = None
         self.stop_requested = False
+        self._forced_stop = False
+        self._stopped = False
         self.log_text = ""
         self.status_text = "No training running."
         self._completion_callback = None
@@ -130,8 +155,15 @@ class TrainingSession(QtCore.QObject):
         self._finalized = True
         self.running = False
         self.exit_code = int(exit_code)
+        acknowledged = self._cancel_file is not None and is_cancel_acknowledged(self._cancel_file)
+        self._stopped = bool(acknowledged or self._forced_stop)
+        self._cleanup_cancel_scope()
         completed_id = None
-        if int(exit_code) == 0 and exit_status == QtCore.QProcess.NormalExit:
+        if self._forced_stop:
+            self.status_text = "Training force stopped; the active checkpoint may be incomplete."
+        elif acknowledged:
+            self.status_text = "Training stopped cooperatively; check the run folder for saved checkpoints."
+        elif int(exit_code) == 0 and exit_status == QtCore.QProcess.NormalExit:
             try:
                 completed_id = find_new_completed_run(
                     self.workspace, dataset_name=self.plan.dataset_name,
@@ -161,8 +193,10 @@ class TrainingSession(QtCore.QObject):
             )
         else:
             self.status_text = (
-                f"Training stopped or failed (exit code {exit_code}). "
-                "Check the log and run folder."
+                f"Training failed (exit code {exit_code}). Check the log and run folder."
+                if not self.stop_requested else
+                f"Training exited after Stop was requested, but did not acknowledge it "
+                f"(exit code {exit_code}). Check the log and run folder."
             )
         callback, self._completion_callback = self._completion_callback, None
         self.changed.emit()
@@ -178,10 +212,11 @@ class TrainingSession(QtCore.QObject):
         if self._finalized:
             return
         self.status_text = f"Training process error ({error}): {self.process.errorString()}"
-        if self.process.state() == QtCore.QProcess.NotRunning:
+        if error == QtCore.QProcess.FailedToStart:
             self._finalized = True
             self.running = False
             self._completion_callback = None
+            self._cleanup_cancel_scope()
         self.changed.emit()
 
     def request_stop(self, *, force=False):
@@ -189,20 +224,36 @@ class TrainingSession(QtCore.QObject):
             return
         self.stop_requested = True
         if force:
+            self._forced_stop = True
             self.process.kill()
             self.status_text = "Forcibly stopping training…"
         else:
-            self.process.terminate()
-            self.status_text = "Stop requested. If needed, use Force stop."
+            try:
+                request_cancel(self._cancel_file)
+                self.status_text = "Stop requested; waiting for training to reach a safe boundary…"
+            except (OSError, TypeError) as exc:
+                self.status_text = f"Cannot request a graceful stop: {exc}. Use Force stop."
         self.changed.emit()
+
+    def _cleanup_cancel_scope(self):
+        scope, self._cancel_scope = self._cancel_scope, None
+        self._cancel_file = None
+        if scope is not None:
+            scope.cleanup()
 
     def _on_application_exit(self):
         # Only survive dialog close, never Qt application destruction.
         if self.process.state() != QtCore.QProcess.NotRunning:
-            self.process.terminate()
+            # Do not rely on WM_CLOSE for Windows console subprocesses.
+            if self._cancel_file is not None:
+                try:
+                    request_cancel(self._cancel_file)
+                except OSError:
+                    pass
             if not self.process.waitForFinished(1500):
                 self.process.kill()
                 self.process.waitForFinished(1500)
+        self._cleanup_cancel_scope()
 
     def snapshot(self) -> JobSnapshot:
         """Stable status shape for Qt views and future runner-backed adapters."""
@@ -211,6 +262,8 @@ class TrainingSession(QtCore.QObject):
                 "starting" if self.process.state() == QtCore.QProcess.Starting else "running")
         elif not self.has_started:
             status = "idle"
+        elif self._stopped:
+            status = "stopped"
         elif self.exit_code == 0:
             status = "completed"
         else:

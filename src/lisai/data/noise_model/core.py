@@ -15,6 +15,7 @@ import numpy as np
 import torch
 
 from lisai.data.utils import crop_center
+from lisai.infra.cancellation import check_cancelled
 from lisai.lib.hdn import histNoiseModel
 from lisai.lib.hdn.gaussianMixtureNoiseModel import GaussianMixtureNoiseModel
 
@@ -201,7 +202,8 @@ def prepare_noise_model_data(
 def make_noise_histogram(data: PreparedNoiseModelData, *, bins: int) -> np.ndarray:
     """Generate the same conditional histogram used by the original builder."""
     return histNoiseModel.createHistogram(
-        bins, data.min_signal, data.max_signal, data.observation, data.signal
+        bins, data.min_signal, data.max_signal, data.observation, data.signal,
+        cancel_check=check_cancelled,
     )
 
 
@@ -239,5 +241,7 @@ def fit_noise_model(
         n_epochs=params.gmm_n_epochs,
         learning_rate=params.gmm_learning_rate,
         name=params.gmm_name,
+        cancel_check=check_cancelled,
     )
+    check_cancelled()
     return FittedNoiseModel(histogram=histogram, gmm=gmm)

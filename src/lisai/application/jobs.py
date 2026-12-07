@@ -24,7 +24,7 @@ class TrainingLaunchRequest:
 @dataclass(frozen=True)
 class JobSnapshot:
     job_id: str | None
-    status: str  # idle, starting, running, stopping, completed, failed
+    status: str  # idle, starting, running, stopping, stopped, completed, failed
     run_id: str | None
     run_dir: Path | None
     progress: float | None  # None: local process does not publish structured progress

@@ -3,6 +3,10 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING
 
+import os
+
+from lisai.infra.cancellation import CANCEL_FILE_ENV
+
 
 from lisai.evaluation import run_evaluate
 from lisai.evaluation.defaults import resolve_evaluate_config
@@ -43,6 +47,9 @@ def _should_run_post_training_evaluation(cfg, runtime, outcome: "TrainingOutcome
     if outcome.reason in {"completed", "early_stopped"}:
         return True
     if outcome.reason != "interrupted":
+        return False
+    # GUI workers have no interactive stdin; never prompt after a graceful Stop.
+    if os.environ.get(CANCEL_FILE_ENV):
         return False
     if outcome.last_completed_epoch is None:
         logger = getattr(runtime, "logger", None)

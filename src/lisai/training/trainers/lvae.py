@@ -4,6 +4,7 @@ import numpy as np
 import torch
 
 from .base import BaseTrainer
+from lisai.infra.cancellation import check_cancelled
 
 try:
     pass
@@ -59,6 +60,7 @@ class LVAETrainer(BaseTrainer):
             iter_loader.set_description(f"Training - Epoch {self._display_epoch(epoch)}")
 
         for batch_id, batch in enumerate(iter_loader):
+            check_cancelled()
             if self.update_console:
                 self._update_console_new_batch(epoch,batch_id,len(iter_loader))
 
@@ -67,6 +69,7 @@ class LVAETrainer(BaseTrainer):
             
             self.optimizer.zero_grad()
             for (x, y, *samp_pos) in zip(*virtual_batches):
+                check_cancelled()
                 # LVAE ignores samp_pos in forward passes
                 x, y, _ = self._prepare_batch(x, y, None)
 
@@ -111,9 +114,11 @@ class LVAETrainer(BaseTrainer):
                 iter_val.set_description(f"Validation - Epoch {self._display_epoch(epoch)}")
 
             for batch in iter_val:
+                check_cancelled()
                 virtual_batches = self._split_batch(batch)
 
                 for (x, y, *samp_pos) in zip(*virtual_batches):
+                    check_cancelled()
                     x, y, _ = self._prepare_batch(x, y, None)
 
                     if self.tiling_validation:

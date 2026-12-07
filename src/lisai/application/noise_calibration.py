@@ -6,6 +6,8 @@ pipeline without changing histogram creation or the Qt editor.
 """
 from __future__ import annotations
 
+from lisai.infra.cancellation import check_cancelled
+
 import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -223,6 +225,7 @@ def load_paired_images(pairs: Sequence[ImagePair]) -> tuple[np.ndarray, np.ndarr
     references, observations = [], []
     spatial_shape = None
     for pair in pairs:
+        check_cancelled()
         reference = _read_tiff(pair.reference)
         observation = _read_tiff(pair.observation)
         if reference.shape != observation.shape:
@@ -272,6 +275,7 @@ def create_histogram(pairs: Sequence[ImagePair], *, options: HistogramOptions | 
     )
 
     options = options or HistogramOptions()
+    check_cancelled()
     reference, observation = load_paired_images(pairs)
     reference, observation = clip_crop_pair(reference, observation,
         clip=options.clip, crop_size=options.crop_size)
@@ -281,7 +285,9 @@ def create_histogram(pairs: Sequence[ImagePair], *, options: HistogramOptions | 
         normalize_everything=options.normalize_everything,
         clip=options.clip,
     )
+    check_cancelled()
     histogram = make_noise_histogram(prepared, bins=options.histogram_bins)
+    check_cancelled()
     return HistogramResult(
         histogram=histogram,
         norm_prm=prepared.norm_prm,
@@ -335,6 +341,7 @@ def prepare_fitting_data(pairs: Sequence[ImagePair], *, options: HistogramOption
     """Recreate the histogram stage's prepared arrays for the existing GMM fitter."""
     from lisai.data.noise_model.core import clip_crop_pair, prepare_noise_model_data
 
+    check_cancelled()
     reference, observation = load_paired_images(pairs)
     reference, observation = clip_crop_pair(reference, observation,
         clip=options.clip, crop_size=options.crop_size)
@@ -361,6 +368,7 @@ def fit_session_gmm(
     from lisai.noise_models import _resolve_device
 
     prepared = prepare_fitting_data(pairs, options=histogram_options)
+    check_cancelled()
     for key, current in (("min_signal", prepared.min_signal),
                          ("max_signal", prepared.max_signal)):
         previous = histogram_metadata.get(key)
@@ -396,6 +404,7 @@ def fit_session_gmm(
         ),
         save_dir=scratch_dir, device=selected_device, histogram=histogram,
     )
+    check_cancelled()
     gmm_path = save_gmm_parameters(fit.gmm, scratch_dir / "GMM.npz")
     if options.save_gmm_plot:
         from lisai.data.noise_model.plotting import render_gmm_diagnostics
@@ -410,6 +419,7 @@ def fit_session_gmm(
         except Exception as exc:
             # Optional diagnostics must never invalidate a successfully fit GMM.
             print(f"Diagnostic plot unavailable: {exc}", flush=True)
+    check_cancelled()
     print("GMM fitting completed; result is unsaved", flush=True)
     return read_fitted_gmm(scratch_dir)
 

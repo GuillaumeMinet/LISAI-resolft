@@ -124,9 +124,21 @@ metadata is reported but skipped. The active local session stays visible even
 when its dataset/status is excluded by the filters. Jobs uses real session
 output or saved log text when present. Stop / Force Stop confirmation, run-folder navigation and
 clearing a finished local session live here, rather than duplicated inside
-the overview. There is at most one active local training process. Training
-curves and Queue tabs are explicitly informational until actual providers
-exist; there are no fabricated histories or synthetic training curves.
+the overview. There is at most one active local training process.
+
+**Curves** reads each selected run's configured `loss.txt` artifact, showing
+real training/validation losses with periodic updates for the active job.
+HDN/LVAE runs additionally show training reconstruction and raw KL losses;
+when the saved `config_train.yaml` contains `experiment.task.betaKL`, the
+weighted KL contribution is shown alongside them. These are *training*
+components, not validation KL components. The reader ignores incomplete live
+loss rows, supports older runs, and can display a saved `loss_plot.png` if
+interactive curves are unavailable. A newly launched run is located by
+matching fresh run metadata in its dataset/model/experiment folder, without
+using console logs. No TensorBoard dependency or new metrics files are added.
+
+The **Queue** tab remains informational: no queue provider is connected, and
+no queue entries are invented.
 The historical list uses the public Qt-free `lisai.application.runs.list_runs`
 interface (see [Run selectors](run_selectors.md)); this does not loosen the
 checkpoint requirements for inference/restoration.

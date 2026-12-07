@@ -15,6 +15,7 @@ from lisai.config.progress import resolve_progress_bar
 from lisai.config.settings import Settings, load_default_settings
 from lisai.infra.paths import Paths
 from lisai.runs import count_trainable_parameters
+from lisai.infra.cancellation import check_cancelled
 
 from . import setup
 from .orchestration.run_monitor import RunMonitor
@@ -52,7 +53,9 @@ def _apply_progress_bar_preference(
 
 def _setup_training(cfg, runtime, monitor: RunMonitor):
     try:
+        check_cancelled()
         prepared_data = setup.prepare_data(cfg, runtime)
+        check_cancelled()
         setup.save_training_config(
             cfg,
             runtime,
@@ -61,6 +64,7 @@ def _setup_training(cfg, runtime, monitor: RunMonitor):
             prepared_data.split_manifest,
         )
 
+        check_cancelled()
         model, state_dict = setup.build_model(
             cfg,
             runtime.device,
@@ -68,6 +72,7 @@ def _setup_training(cfg, runtime, monitor: RunMonitor):
             prepared_data.model_norm_prm,
         )
 
+        check_cancelled()
         trainable_params = count_trainable_parameters(model)
         monitor.update_signature(trainable_params=trainable_params)
 
@@ -89,6 +94,7 @@ def _setup_training(cfg, runtime, monitor: RunMonitor):
             file_filter=runtime.file_filter,
         )
         monitor.reset_peak_gpu_memory_stats()
+        check_cancelled()
         return trainer, None
 
     except KeyboardInterrupt:

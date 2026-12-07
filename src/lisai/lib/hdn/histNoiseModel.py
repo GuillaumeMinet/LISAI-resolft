@@ -9,7 +9,7 @@ import torch
 #from unet.model import UNet
 #import pn2v.utils
 
-def createHistogram(bins, minVal ,maxVal ,observation,signal):
+def createHistogram(bins, minVal ,maxVal ,observation,signal, cancel_check=None):
     '''
     Creates a 2D histogram from 'observation' and 'signal' 
     Parameters
@@ -43,6 +43,8 @@ def createHistogram(bins, minVal ,maxVal ,observation,signal):
     ra=[minVal,maxVal]
         
     for i in range (observation.shape[0]):
+        if cancel_check is not None:
+            cancel_check()
         observation_=observation[i].copy().ravel()
 
 

@@ -33,7 +33,7 @@ def test_one_monitor_and_truthful_empty_ui(job_ui):
     assert page.monitor is page.jobs.monitor
     assert len(page.findChildren(type(page.monitor))) == 1
     assert page.jobs.job_list.count() == len(page.jobs.provider.jobs())
-    assert page.jobs.tabs.tabText(1).endswith("future")
+    assert page.jobs.tabs.tabText(1) == "Curves"
     assert "not connected" in page.jobs.tabs.widget(2).findChildren(QtWidgets.QLabel)[1].text()
     page.open_jobs()
     assert page.workflow.currentWidget() is page.jobs

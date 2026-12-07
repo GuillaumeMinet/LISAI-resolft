@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 
@@ -5,6 +6,24 @@ import numpy as np
 from tifffile import imread, imwrite
 
 from .base import Callback
+from .validation_axes import save_validation_images_with_axes
+
+
+def _atomic_imwrite(path: Path, data, *, metadata: dict):
+    tmp = path.with_name(path.name + ".tmp.tiff")
+    imwrite(tmp, data, imagej=True, metadata=metadata)
+    os.replace(tmp, path)
+
+
+def _prediction_epochs_path(pred_path: Path) -> Path:
+    return pred_path.with_name(pred_path.stem + "_epochs.json")
+
+
+def _write_prediction_epochs(pred_path: Path, epochs: list[int]):
+    sidecar = _prediction_epochs_path(pred_path)
+    tmp = sidecar.with_name(sidecar.name + ".tmp")
+    tmp.write_text(json.dumps({"epochs": [int(v) for v in epochs]}, indent=2), encoding="utf-8")
+    os.replace(tmp, sidecar)
 
 
 class ValidationImagesCallback(Callback):
@@ -29,7 +48,7 @@ class ValidationImagesCallback(Callback):
             return
         if epoch % self.freq != 0:
             return
-        self._save_valid_images(list_imgs, epoch)
+        save_validation_images_with_axes(self.folder, list_imgs, epoch, volumetric=self.volumetric)
 
     def _save_valid_images(self, list_imgs, epoch: int):
         for i, (x, y, pred) in enumerate(list_imgs):
@@ -67,11 +86,23 @@ class ValidationImagesCallback(Callback):
                 tosave = np.concatenate(([prev, pred]), axis=0)
 
                 shape = "TZYX" if len(tosave.shape) == 4 else "TYX"
-                imwrite(pred_path, tosave, imagej=True, metadata={"axes": shape})
+                _atomic_imwrite(pred_path, tosave, metadata={"axes": shape})
+                prev_epochs_path = _prediction_epochs_path(pred_path)
+                epochs = []
+                if prev_epochs_path.exists():
+                    try:
+                        epochs = list(json.loads(prev_epochs_path.read_text(encoding="utf-8")).get("epochs", []))
+                    except Exception:
+                        epochs = []
+                if len(epochs) != int(tosave.shape[0]) - 1:
+                    epochs = list(range(1, int(tosave.shape[0])))
+                epochs.append(int(epoch))
+                _write_prediction_epochs(pred_path, epochs)
 
             else:
                 shape = "TYX" if len(pred.shape) == 3 else "YX"
-                imwrite(pred_path, pred, imagej=True, metadata={"axes": shape})
+                _atomic_imwrite(pred_path, pred, metadata={"axes": shape})
+                _write_prediction_epochs(pred_path, [int(epoch)])
 
                 # save inp
                 if inp.shape[0] > 1:
@@ -80,7 +111,7 @@ class ValidationImagesCallback(Callback):
                 else:
                     _inp = inp[0]
                     shape = "YX"
-                imwrite(inp_path, _inp, imagej=True, metadata={"axes": shape})
+                _atomic_imwrite(inp_path, _inp, metadata={"axes": shape})
 
                 # save gt
                 if paired:
@@ -89,4 +120,4 @@ class ValidationImagesCallback(Callback):
                     else:
                         gt = gt[0, ...]
                         shape = "YX"
-                    imwrite(gt_path, gt, imagej=True, metadata={"axes": shape})
+                    _atomic_imwrite(gt_path, gt, metadata={"axes": shape})

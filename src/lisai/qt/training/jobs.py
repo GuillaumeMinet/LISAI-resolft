@@ -8,9 +8,12 @@ from __future__ import annotations
 from qtpy import QtCore, QtGui, QtWidgets
 
 from lisai.application.jobs import LocalTrainingJobs
+from lisai.application.job_artifacts import discover_active_run_dir
 from lisai.application.runs import RunFilters
 from lisai.runs.schema import RUN_STATUSES
 from lisai.qt.training.monitor import TrainingMonitorWidget
+from lisai.qt.training.curves import TrainingCurvesWidget
+from lisai.qt.training.validation_images_v3 import ValidationImagesWidget
 
 
 class TrainingJobsWidget(QtWidgets.QWidget):
@@ -21,6 +24,7 @@ class TrainingJobsWidget(QtWidgets.QWidget):
         self.settings = settings
         self.session = session
         self.provider = provider or LocalTrainingJobs(settings, session)
+        self._live_curves_dir = None
         self.setObjectName("trainingJobsPage")
         root = QtWidgets.QVBoxLayout(self)
         root.setContentsMargins(8, 8, 8, 8)
@@ -156,10 +160,19 @@ class TrainingJobsWidget(QtWidgets.QWidget):
         self.historical_log.setObjectName("trainingJobLog")
         log_layout.addWidget(self.historical_log, 1)
         self.tabs.addTab(log_page, "Log")
-        self.tabs.addTab(self._future_panel(
-            "Training curves", "Training curves will appear when saved run metrics "
-            "are connected. No estimated or illustrative measurements are shown."),
-            "Training curves · future")
+        self.curves = TrainingCurvesWidget(settings, self.tabs)
+        self.curves_tab = self.tabs.addTab(self.curves, "Curves")
+        self.validation = ValidationImagesWidget(settings, self.tabs)
+        self.validation_tab = self.tabs.addTab(self.validation, "Validation images")
+        self.tabs.currentChanged.connect(self._detail_tab_changed)
+        self.curves_timer = QtCore.QTimer(self)
+        self.curves_timer.setInterval(3000)
+        self.curves_timer.timeout.connect(self._refresh_active_curves)
+        self.curves_timer.start()
+        self.validation_timer = QtCore.QTimer(self)
+        self.validation_timer.setInterval(3000)
+        self.validation_timer.timeout.connect(self._refresh_active_validation)
+        self.validation_timer.start()
         self.tabs.addTab(self._future_panel(
             "Queue", "The current backend runs one local process. A queue provider "
             "is not connected, and no queue entries are created by Start."),
@@ -282,6 +295,8 @@ class TrainingJobsWidget(QtWidgets.QWidget):
             self.clear_button.setEnabled(False)
             self.monitor.hide()
             self.historical_log.hide()
+            self.curves.set_run(None)
+            self.validation.set_run(None)
             return
         self.title.setText(job.label)
         self.subtitle.setText(f"{job.workflow or 'Local training'} · "
@@ -300,6 +315,12 @@ class TrainingJobsWidget(QtWidgets.QWidget):
                                      and not self.session.is_active())
         self.monitor.setVisible(job.is_local)
         self.historical_log.setVisible(not job.is_local)
+        # Curves are read from the selected job's run artifacts, never from
+        # the working training editor or subprocess log.
+        self.curves.set_run(self._job_curves_dir(job),
+                            running=job.is_local and self.session.is_active())
+        self.validation.set_run(self._job_curves_dir(job),
+                                running=job.is_local and self.session.is_active())
         if not job.is_local:
             try:
                 log = self.provider.log(job)
@@ -308,7 +329,51 @@ class TrainingJobsWidget(QtWidgets.QWidget):
             except (OSError, UnicodeError) as exc:
                 self.historical_log.setPlainText(f"Could not read saved log: {exc}")
 
+    def _job_curves_dir(self, job):
+        if job.run_dir is not None:
+            return job.run_dir
+        if not job.is_local:
+            return None
+        # Preserve the last known folder for stopped/failed local sessions.
+        if self._live_curves_dir is not None:
+            return self._live_curves_dir
+        if not self.session.is_active():
+            return None
+        plan = self.session.plan
+        if plan is None:
+            return None
+        self._live_curves_dir = discover_active_run_dir(
+            paths=self.curves.paths,
+            dataset_name=getattr(plan, "dataset_name", None),
+            experiment_name=getattr(plan, "experiment_name", None),
+            models_subfolder=getattr(plan, "models_subfolder", None),
+            existing_run_ids=getattr(self.session, "run_ids_before", ()),
+            launched_at=getattr(self.session, "started_at", None),
+        )
+        return self._live_curves_dir
+
+    def _detail_tab_changed(self, tab_index):
+        if tab_index == self.curves_tab:
+            self.curves.refresh(force=True)
+        elif tab_index == self.validation_tab:
+            self.validation.refresh(force=True)
+
+    def _refresh_active_curves(self):
+        if self.tabs.currentIndex() != self.curves_tab or not self.session.is_active():
+            return
+        selected = self.provider.selected_job()
+        if selected is not None and selected.is_local:
+            self.curves.set_run(self._job_curves_dir(selected), running=True)
+
+    def _refresh_active_validation(self):
+        if self.tabs.currentIndex() != self.validation_tab or not self.session.is_active():
+            return
+        selected = self.provider.selected_job()
+        if selected is not None and selected.is_local:
+            self.validation.set_run(self._job_curves_dir(selected), running=True)
+
     def _session_started(self):
+        self._live_curves_dir = None
         self.provider._selected = "local"
         self.refresh()
 

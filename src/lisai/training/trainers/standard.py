@@ -4,6 +4,7 @@ import numpy as np
 import torch
 
 from .base import BaseTrainer
+from lisai.infra.cancellation import check_cancelled
 
 try:
     from tqdm import tqdm
@@ -45,6 +46,7 @@ class StandardTrainer(BaseTrainer):
             iter_loader.set_description(f"Training - Epoch {self._display_epoch(epoch)}")
         
         for batch_id, batch in enumerate(iter_loader):
+            check_cancelled()
             if self.update_console:
                 self._update_console_new_batch(epoch, batch_id, len(iter_loader))
 
@@ -53,6 +55,7 @@ class StandardTrainer(BaseTrainer):
 
             self.optimizer.zero_grad()
             for (x, y, *samp_pos) in zip(*virtual_batches):
+                check_cancelled()
                 samp_pos = samp_pos[0] if (self.pos_encod and len(samp_pos) == 1) else None
                 x, y, samp_pos = self._prepare_batch(x, y, samp_pos)
 
@@ -86,9 +89,11 @@ class StandardTrainer(BaseTrainer):
                 iter_val.set_description(f"Validation - Epoch {self._display_epoch(epoch)}")
 
             for batch in iter_val:
+                check_cancelled()
                 virtual_batches = self._split_batch(batch)
 
                 for (x, y, *samp_pos) in zip(*virtual_batches):
+                    check_cancelled()
                     samp_pos = samp_pos[0] if (self.pos_encod and len(samp_pos) == 1) else None
                     x, y, samp_pos = self._prepare_batch(x, y, samp_pos)
 

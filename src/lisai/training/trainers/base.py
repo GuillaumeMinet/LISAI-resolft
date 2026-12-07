@@ -11,6 +11,7 @@ from typing import Literal
 import torch
 
 from lisai.training.errors import HDNDivergenceError
+from lisai.infra.cancellation import check_cancelled
 from lisai.config.models import ResolvedExperiment
 from lisai.infra.paths import Paths
 from lisai.training.checkpointing import CheckpointManager
@@ -429,6 +430,7 @@ class BaseTrainer(ABC):
 
         for epoch in iter_epoch:
             try:
+                check_cancelled()
                 epoch_start_perf = time.perf_counter()
                 train_loss = None
                 val_loss = None

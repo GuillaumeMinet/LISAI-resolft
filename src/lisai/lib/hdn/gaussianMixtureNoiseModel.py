@@ -239,7 +239,7 @@ class GaussianMixtureNoiseModel:
         
   
 
-    def train(self, signal, observation, learning_rate=1e-1, batchSize=250000, n_epochs=2000, name= 'GMMNoiseModel.npz', lowerClip=0, upperClip=100):
+    def train(self, signal, observation, learning_rate=1e-1, batchSize=250000, n_epochs=2000, name= 'GMMNoiseModel.npz', lowerClip=0, upperClip=100, cancel_check=None):
         """Training to learn the noise model from signal - observation pairs.
 
                 Parameters
@@ -269,6 +269,8 @@ class GaussianMixtureNoiseModel:
         counter=0
         optimizer = torch.optim.Adam([self.weight], lr=learning_rate)
         for t in range(n_epochs):
+            if cancel_check is not None:
+                cancel_check()
 
             jointLoss=0
             if (counter+1)*batchSize >= sig_obs_pairs.shape[0]:

@@ -14,12 +14,15 @@ from pathlib import Path
 
 import numpy as np
 
+from lisai.infra.cancellation import check_cancelled
+
 from lisai.application.noise_calibration import (
     HistogramOptions, ImagePair, create_histogram, GMMOptions, fit_session_gmm,
 )
 
 
 def run_request(request_file: Path, scratch_dir: Path) -> None:
+    check_cancelled()
     request = json.loads(request_file.read_text(encoding="utf-8"))
     if request.get("schema_version") != 1 or request.get("operation") not in ("histogram", "gmm_fit"):
         raise ValueError("Unsupported calibration worker request")
@@ -55,6 +58,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         run_request(Path(args[0]), Path(args[1]))
         return 0
+    except KeyboardInterrupt:
+        print("Calibration stopped by user request.", flush=True)
+        return 130
     except Exception:
         traceback.print_exc()
         return 1
