@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import os
 import tempfile
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
@@ -16,6 +16,7 @@ import numpy as np
 from lisai.config.models.inference import ApplyOverrides
 from lisai.evaluation.inference.results import PredictionInfo
 from lisai.model_sources import RunRef
+from lisai.hdn_performance import HDNPerformanceOptions
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,7 @@ class InferenceProvenance:
     source_path: str | Path
     model: str | RunRef
     overrides: ApplyOverrides | None = None
+    performance: HDNPerformanceOptions | None = None
 
 
 def _check_image(data: np.ndarray, *, axes: str, label: str) -> None:
@@ -119,6 +121,9 @@ def _validated_metadata(
             provenance.overrides.model_dump(mode="json", exclude_unset=True)
             if provenance.overrides is not None else {}
         ),
+        **({"performance": provenance.performance.model_dump(mode="json")}
+           if provenance.performance is not None else {}),
+        **({"inference_plan": asdict(info.inference_plan)} if info.inference_plan is not None else {}),
         "source_frame_indices": list(info.source_frame_indices),
         "black_output_indices": list(info.black_output_indices),
     }

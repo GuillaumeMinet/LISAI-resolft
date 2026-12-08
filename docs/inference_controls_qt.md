@@ -9,7 +9,9 @@ TIFF dialogs, model execution or image presentation.
 
 - `lisai.qt.inference.InferenceControlsWidget(settings)` is an embeddable `QWidget`.
   It selects an installed model or completed training run, checkpoint and
-  optional overrides for tiling, cropping, normalization and temporal edges.
+  optional overrides for tiling, cropping, normalization, temporal edges and HDN
+  sample count/performance. The three independently collapsible sections are
+  Model selection, Inference parameters and Speed optimization (initially collapsed).
   It uses `resolve_inference_selection()` to produce the typed `InferenceSelection`.
   The controls have no Open/Save/Run buttons and don't import LISAI prediction
   engines, pyqtgraph or ImProcess.
@@ -27,7 +29,8 @@ selection even if it disappears and marks it *unavailable*, never choosing a
 different model silently. `inference_selection()` revalidates that an installed
 model/run and requested checkpoint still exist before yielding options.
 
-No saved-model defaults are applied by the widget. In particular, the initial
+Common overrides are initially sparse. HDN execution defaults to automatic precision
+and batch 1 for selected HDN models. In particular, the initial
 choice *Model settings* means **do not override**, `tiling=auto` means LISAI's
 existing saved/default policy and not a GPU-memory heuristic, and manual gain
 and offset are forwarded only in manual-normalization mode.
@@ -47,12 +50,20 @@ manager.modelInstalled.connect(controls.select_model)
 selection = controls.inference_selection()
 # The host can call lisai.predict(selection.model, image,
 #                                settings=settings,
-#                                overrides=selection.overrides)
+#                                overrides=selection.overrides,
+#                                performance=selection.performance)
 ```
 
 `InferenceControlsWidget` provides `selectionChanged`, `optionsChanged`,
 `manageModelsRequested`, `refresh_catalog()`, `set_settings()`, `current_values()`
 (alias `get_values()`), `set_values()`, and `inference_selection()`.
+Pass `allow_individual_samples=False` for hosts that only display/save the averaged
+prediction. Hosts publishing individual draws use `get_values()["publish_hdn_samples"]`
+to request `return_samples` and handle the corresponding result type.
+Use `set_running(True)` and `set_diagnostics(plan=..., timing=..., memory=...,
+plan_details=..., memory_details=...)` to display host execution feedback without
+invalidating the options or prediction.
+
 The optional UI-value adapter uses existing ImProcess-compatible field names, but intentionally does
 **not** mutate ImProcess settings, `params_version` or plugin serialization.
 

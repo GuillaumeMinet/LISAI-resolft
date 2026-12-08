@@ -245,3 +245,18 @@ def test_application_import_in_clean_interpreter_without_qt(tmp_path):
     result = subprocess.run([sys.executable, "-c", script], capture_output=True,
                             text=True, env=env)
     assert result.returncode == 0, result.stderr
+
+
+def test_hdn_execution_options_are_forwarded_in_selection(settings):
+    from lisai.hdn_performance import HDNPerformanceOptions
+
+    _register(settings)
+    performance = HDNPerformanceOptions(precision="fp32", sample_batch_size=3)
+    selection = resolve_inference_selection(settings=settings, source="installed",
+                                            identifier="demo", hdn_num_samples=12,
+                                            performance=performance)
+    assert selection.performance == performance
+    assert selection.overrides.inference.lvae_num_samples == 12
+    with pytest.raises(ValueError, match="HDN samples"):
+        resolve_inference_selection(settings=settings, source="installed",
+                                    identifier="demo", hdn_num_samples=-1)

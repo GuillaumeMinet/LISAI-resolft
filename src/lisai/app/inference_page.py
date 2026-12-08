@@ -6,6 +6,9 @@ controls or viewers. ImProcess can reuse those widgets without importing here.
 from __future__ import annotations
 
 from pathlib import Path
+from dataclasses import asdict
+from time import perf_counter
+import json
 
 import numpy as np
 from qtpy import QtCore, QtWidgets
@@ -39,6 +42,7 @@ class StandaloneInferencePage(QtWidgets.QWidget):
         self._provenance: InferenceProvenance | None = None
         self._worker: InferenceWorker | None = None
         self._generation = 0
+        self._started_at = None
 
         layout = QtWidgets.QVBoxLayout(self)
         self.stack = QtWidgets.QStackedWidget(self)
@@ -58,19 +62,20 @@ class StandaloneInferencePage(QtWidgets.QWidget):
         toolbar.addWidget(self.axes_label)
         main_layout.addLayout(toolbar)
 
-        self.comparison = ImageComparisonWidget(main)
-        main_layout.addWidget(self.comparison, 1)
-
-        settings_group = QtWidgets.QGroupBox("Model and inference settings", main)
-        settings_layout = QtWidgets.QVBoxLayout(settings_group)
-        self.controls = InferenceControlsWidget(settings, settings_group)
-        settings_layout.addWidget(self.controls)
-        settings_scroll = QtWidgets.QScrollArea(main)
+        splitter = QtWidgets.QSplitter(QtCore.Qt.Horizontal, main)
+        self.comparison = ImageComparisonWidget(splitter)
+        splitter.addWidget(self.comparison)
+        settings_scroll = QtWidgets.QScrollArea(splitter)
         settings_scroll.setWidgetResizable(True)
         settings_scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
-        settings_scroll.setWidget(settings_group)
-        settings_scroll.setMaximumHeight(320)
-        main_layout.addWidget(settings_scroll)
+        self.controls = InferenceControlsWidget(settings, allow_individual_samples=False)
+        settings_scroll.setWidget(self.controls)
+        splitter.addWidget(settings_scroll)
+        splitter.setChildrenCollapsible(False)
+        splitter.setStretchFactor(0, 3)
+        splitter.setStretchFactor(1, 2)
+        splitter.setSizes([650, 400])
+        main_layout.addWidget(splitter, 1)
 
         bottom = QtWidgets.QHBoxLayout()
         self.status = QtWidgets.QLabel("Open a TIFF image and choose a model.", main)
@@ -234,7 +239,7 @@ class StandaloneInferencePage(QtWidgets.QWidget):
         request_id = self._generation
         self._provenance = InferenceProvenance(
             source_path=self._input_info.path, model=selection.model,
-            overrides=selection.overrides,
+            overrides=selection.overrides, performance=selection.performance,
         )
         worker = InferenceWorker(
             generation=request_id, settings=self.settings,
@@ -244,6 +249,8 @@ class StandaloneInferencePage(QtWidgets.QWidget):
         worker.succeeded.connect(self._prediction_succeeded)
         worker.failed.connect(self._prediction_failed)
         worker.finished.connect(lambda w=worker: self._prediction_finished(w))
+        self._started_at = perf_counter()
+        self.controls.set_running(True)
         self.status.setText("Running inference… (no progress percentage available)")
         self._sync_buttons()
         self.busyChanged.emit(True)
@@ -262,8 +269,28 @@ class StandaloneInferencePage(QtWidgets.QWidget):
             self._prediction_info = None
             self._provenance = None
             self.comparison.clear_prediction("Cannot display inference result")
+            self.controls.set_diagnostics(plan="", timing="Invalid prediction", memory="N/A")
             self.status.setText(f"Prediction returned an unsupported result: {exc}")
             return
+        elapsed = perf_counter() - self._started_at if self._started_at is not None else None
+        timing = []
+        if info.inference_seconds is not None:
+            timing.append(f"Inference {info.inference_seconds:.2f} s")
+        if elapsed is not None:
+            timing.append(f"Total {elapsed:.2f} s")
+        plan = info.inference_plan
+        memory = info.gpu_memory
+        gib = 1024 ** 3
+        self.controls.set_diagnostics(
+            timing=" · ".join(timing) or "Timing unavailable",
+            plan=(f"HDN: {plan.requested_samples} samples · {plan.precision.upper()} · "
+                  f"batch {plan.sample_batch_size} · tiling {plan.tiling_size or 'off'}") if plan else "N/A",
+            plan_details=json.dumps(asdict(plan), indent=2) if plan else None,
+            memory=(f"Peak allocated {memory.peak_allocated_bytes / gib:.2f} GiB · "
+                    f"additional {memory.additional_peak_allocated_bytes / gib:.2f} GiB · "
+                    f"reserved after {memory.reserved_after_bytes / gib:.2f} GiB") if memory else "N/A (CPU or unavailable)",
+            memory_details=json.dumps(asdict(memory), indent=2) if memory else None,
+        )
         self._prediction = array
         self._prediction_info = info
         self.status.setText("Inference complete. Review the prediction, then Save if needed.")
@@ -275,11 +302,14 @@ class StandaloneInferencePage(QtWidgets.QWidget):
         self._prediction_info = None
         self._provenance = None
         self.comparison.clear_prediction("Inference failed")
+        self.controls.set_diagnostics(plan="", timing="Inference failed", memory="N/A")
         self.status.setText(f"Inference failed: {message}")
 
     def _prediction_finished(self, worker: InferenceWorker):
         if self._worker is worker:
             self._worker = None
+            self._started_at = None
+            self.controls.set_running(False)
         self._sync_buttons()
         self.busyChanged.emit(False)
         worker.deleteLater()

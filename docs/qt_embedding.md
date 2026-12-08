@@ -69,6 +69,8 @@ read-only. No embedded Qt widget installs a global theme.
 
 ## Inference building blocks
 
+`InferenceControlsWidget` provides one complete collapsible inference panel (model selection, quality parameters and speed optimization). HDN controls are integrated and shown only for HDN models. Hosts supply their own workspace, input and execution. Use `allow_individual_samples=False` for hosts that cannot publish samples. `set_running(True)` starts diagnostic feedback; `set_diagnostics(plan=..., timing=..., memory=..., plan_details=..., memory_details=...)` updates only supplied display fields, without changing inference options. `set_running(False)` leaves the last diagnostics intact.
+
 `InferenceControlsWidget` exposes `inference_selection()` and change/model
 management signals, `ModelManagerWidget` emits installed/changed model events,
 and `ImageComparisonWidget` shows input/prediction arrays without reading TIFFs.
@@ -126,8 +128,8 @@ workers. The training controller owns a draft, not a view or process.
 
 | Public component / constructor | Inputs and state | Signals / actions | Workspace transition |
 | --- | --- | --- | --- |
-| `qt.inference.InferenceControlsWidget(settings, parent=None)` | `get_values()`, partial `set_values(dict)`, `select_model(name, source=...)`, `selected_model_is_hdn()`, `inference_selection()` | `selectionChanged()`, `optionsChanged()`, `manageModelsRequested()`, `refresh_catalog()` | `set_settings(settings)` clears model identity, retains other overrides; host blocks switching while its runner is active. |
-| `qt.inference.HDNInferenceOptionsWidget(parent=None)` | `get_values()`, partial `set_values(dict)`, `set_hdn_available(bool)`; sample count 0 inherits model setting, legacy batch 0 maps to 1 | `optionsChanged()` | No workspace binding; host controls applicability via selected model metadata. Inactive state exports neutral options. |
+| `qt.inference.InferenceControlsWidget(settings, parent=None, *, allow_individual_samples=True)` | `get_values()`, partial `set_values(dict)`, `select_model(name, source=...)`, `selected_model_is_hdn()`, `inference_selection()`, `set_running(bool)`, `set_diagnostics(...)` | `selectionChanged()`, `optionsChanged()`, `manageModelsRequested()`, `refresh_catalog()` | `set_settings(settings)` clears model identity, retains other overrides; host blocks switching while its runner is active. |
+| `qt.inference.HDNInferenceOptionsWidget(parent=None)` (compatibility; not needed with the shared panel) | `get_values()`, partial `set_values(dict)`, `set_hdn_available(bool)`; sample count 0 inherits model setting, legacy batch 0 maps to 1 | `optionsChanged()` | No workspace binding; host controls applicability via selected model metadata. Inactive state exports neutral options. |
 | `qt.model_manager.ModelManagerWidget(settings, parent=None)` | `selected_model_name()`, `is_installed(name)`, `is_busy()` | `modelsChanged()`, `modelInstalled(name)`, `backRequested()`, `refresh_local()`, `refresh_online()`, `cancel_action()` | `set_settings(settings)` only when idle; `shutdown()` cancels download/waits for active install. |
 | `qt.training.data_panels.QuickTrainingDataWidget(settings, parent=None)` | `set_recordings(recordings, data_format=None)`, `add_recordings(recordings)`, `selected_snapshot_name`, `selection_description`, `has_pending_recordings`, `is_busy()` | `selectionChanged(name_or_None)`, `busyChanged(bool)`, `chooseFilesRequested()`, `chooseFolderRequested()`, `create_snapshot()`, `refresh_snapshots()` | Reconstruct when idle; ask before losing pending recordings; `shutdown()` waits for atomic snapshot write. |
 | `qt.training.data_panels.BenchmarkTrainingDataWidget(settings, parent=None)` | prepared selection provided via signal; `is_busy()` | `selectionChanged(selection)`, `busyChanged(bool)`, `refresh()`, `show_existing()`, `show_create()` | Reconstruct when idle. |

@@ -43,7 +43,8 @@ class InferenceWorker(QtCore.QThread):
 
             output, info = predict(
                 self.selection.model, self.data, settings=self.settings,
-                overrides=self.selection.overrides, device="auto", return_info=True,
+                overrides=self.selection.overrides, performance=self.selection.performance,
+                device="auto", return_info=True, measure_gpu_memory=True,
             )
             self.succeeded.emit(self.generation, output, info)
         except Exception as exc:  # only report; no implicit retry or fallback

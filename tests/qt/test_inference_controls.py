@@ -185,3 +185,40 @@ def test_model_manager_async_catalog_and_install(qapp, settings, monkeypatch):
     assert "online_demo" in widget._installed
     assert widget._job is None
     widget.close()
+
+
+def test_shared_disclosure_and_hdn_options(qapp, settings, monkeypatch):
+    _register(settings)
+    monkeypatch.setattr(InferenceControlsWidget, "selected_model_is_hdn",
+                        lambda self: self.get_values()["model_name"] == "demo")
+    widget = InferenceControlsWidget(settings, allow_individual_samples=False)
+    assert widget._model_section.is_expanded()
+    assert widget._quality_section.is_expanded()
+    assert not widget._speed_section.is_expanded()
+    widget._speed_section.editRequested.emit()
+    assert widget._speed_section.is_expanded()
+    assert widget._quality_section.is_expanded()
+    widget.select_model("demo")
+    widget.set_values({"hdn_num_samples": 12, "hdn_batch_size": 3,
+                       "hdn_precision": "fp32", "publish_hdn_samples": True})
+    selected = widget.inference_selection()
+    assert selected.overrides.inference.lvae_num_samples == 12
+    assert selected.performance.sample_batch_size == 3
+    assert widget.get_values()["publish_hdn_samples"] is False
+    assert "12 samples" in widget._quality_section.summary.text()
+    assert "batch 3" in widget._speed_section.summary.text()
+    widget.set_values({"hdn_performance_mode": "legacy"})
+    assert widget.inference_selection().performance.precision == "fp32"
+    assert widget.inference_selection().performance.sample_batch_size == 1
+    widget.set_values({"model_name": ""})
+    assert widget.get_values()["hdn_num_samples"] == 0
+    assert widget._hdn._samples.isHidden()
+    widget.select_model("demo")
+    assert widget.get_values()["hdn_num_samples"] == 12
+    events = []
+    widget.optionsChanged.connect(lambda: events.append(1))
+    widget.set_running(True)
+    widget.set_diagnostics(timing="Inference 1 s", memory="N/A")
+    assert not events
+    assert widget._diagnostics["timing"].text() == "Inference 1 s"
+    widget.close()

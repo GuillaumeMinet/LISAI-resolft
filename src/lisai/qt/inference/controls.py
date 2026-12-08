@@ -10,6 +10,9 @@ from qtpy import QtCore, QtWidgets
 from lisai.application.catalogs import get_installed_model_names, list_usable_training_runs
 from lisai.application.inference import InferenceSelection, resolve_inference_selection
 from lisai.config.settings import Settings
+from lisai.qt.compact_section import CompactSection
+from .hdn_options import _HDNOptions, set_form_row_visible
+from lisai.hdn_performance import HDNPerformanceOptions
 
 _TILING_CHOICES = ("Model settings", "auto", "off", "256", "512", "1024")
 _NORMALIZATION_CHOICES = (
@@ -34,7 +37,7 @@ class InferenceControlsWidget(QtWidgets.QWidget):
     optionsChanged = QtCore.Signal()
     manageModelsRequested = QtCore.Signal()
 
-    def __init__(self, settings: Settings, parent=None):
+    def __init__(self, settings: Settings, parent=None, *, allow_individual_samples=True):
         super().__init__(parent)
         self.settings = settings
         self._updating = False
@@ -43,7 +46,24 @@ class InferenceControlsWidget(QtWidgets.QWidget):
         self._runs: dict[str, dict] = {}
         self._catalog_error: str | None = None
 
-        layout = QtWidgets.QFormLayout(self)
+        outer = QtWidgets.QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(6)
+        self._model_section = CompactSection("Model selection", parent=self, expanded=True, independent=True)
+        self._quality_section = CompactSection("Inference parameters", parent=self, expanded=True, independent=True)
+        self._speed_section = CompactSection("Speed optimization", parent=self, independent=True)
+        for section in (self._model_section, self._quality_section, self._speed_section):
+            outer.addWidget(section)
+        def form(section):
+            result = QtWidgets.QFormLayout()
+            result.setSpacing(8)
+            result.setFieldGrowthPolicy(QtWidgets.QFormLayout.AllNonFixedFieldsGrow)
+            section.content_layout.addLayout(result)
+            return result
+        layout = form(self._model_section)
+        quality = form(self._quality_section)
+        speed = form(self._speed_section)
+        self._quality_form = quality
         self.source_combo = QtWidgets.QComboBox(self)
         self.source_combo.addItem("Installed models", "installed")
         self.source_combo.addItem("Completed training runs", "run")
@@ -78,14 +98,14 @@ class InferenceControlsWidget(QtWidgets.QWidget):
             "default (not automatic GPU memory planning); 'off' disables tiling. "
             "You can also enter a positive tile size."
         )
-        layout.addRow("Tiling size:", self.tiling_combo)
+        speed.addRow("Tiling size:", self.tiling_combo)
 
         self.crop_spin = QtWidgets.QSpinBox(self)
         self.crop_spin.setRange(0, 100000)
         self.crop_spin.setSingleStep(16)
         self.crop_spin.setSpecialValueText("No override")
         self.crop_spin.setToolTip("0 preserves the saved model's crop policy.")
-        layout.addRow("Crop size (px):", self.crop_spin)
+        quality.addRow("Crop size (px):", self.crop_spin)
 
         self.normalization_combo = QtWidgets.QComboBox(self)
         for title, code in _NORMALIZATION_CHOICES:
@@ -94,7 +114,7 @@ class InferenceControlsWidget(QtWidgets.QWidget):
             "Model settings keeps saved input normalization. 'Image' matches input stack "
             "statistics; 'Manual' applies gain × raw intensity + offset first."
         )
-        layout.addRow("Input normalization:", self.normalization_combo)
+        quality.addRow("Input normalization:", self.normalization_combo)
 
         self.gain_spin = QtWidgets.QDoubleSpinBox(self)
         self.gain_spin.setRange(0.000001, 1000000.0)
@@ -104,8 +124,8 @@ class InferenceControlsWidget(QtWidgets.QWidget):
         self.offset_spin.setRange(-1000000000.0, 1000000000.0)
         self.offset_spin.setDecimals(5)
         self.offset_spin.setValue(0.0)
-        layout.addRow("Manual gain:", self.gain_spin)
-        layout.addRow("Manual offset:", self.offset_spin)
+        quality.addRow("Manual gain:", self.gain_spin)
+        quality.addRow("Manual offset:", self.offset_spin)
 
         self.edge_combo = QtWidgets.QComboBox(self)
         for title, code in _EDGE_CHOICES:
@@ -114,8 +134,25 @@ class InferenceControlsWidget(QtWidgets.QWidget):
             "Leave model policy unchanged, drop edge predictions, fill output edges "
             "with black, or pad missing input context with black."
         )
-        layout.addRow("Temporal edges:", self.edge_combo)
+        quality.addRow("Temporal edges:", self.edge_combo)
 
+        self._hdn = _HDNOptions(self, quality, speed,
+                                allow_individual_samples=allow_individual_samples)
+        self._is_hdn = False
+        self._hdn.set_hdn_available(False)
+        self._hdn.optionsChanged.connect(self._options_changed)
+        self._diagnostics = {}
+        for key, title, initial in (("plan", "Last HDN plan:", ""),
+                                    ("timing", "Last run timing:", "No completed inference yet"),
+                                    ("memory", "Last run GPU memory:", "N/A")):
+            field = QtWidgets.QLabel(initial, self)
+            field.setWordWrap(True)
+            field.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+            speed.addRow(title, field)
+            self._diagnostics[key] = field
+        self._speed_form = speed
+        set_form_row_visible(speed, self._diagnostics["plan"], False)
+        outer.addStretch(1)
         self.status = QtWidgets.QLabel(self)
         self.status.setWordWrap(True)
         layout.addRow("", self.status)
@@ -147,6 +184,7 @@ class InferenceControlsWidget(QtWidgets.QWidget):
             return
         self._requested[self._source()] = str(self.model_combo.currentData() or "")
         self._update_checkpoints()
+        self._sync_model_options()
         self.selectionChanged.emit()
 
     def _update_checkpoints(self):
@@ -180,10 +218,12 @@ class InferenceControlsWidget(QtWidgets.QWidget):
 
     def _update_manual_controls(self):
         enabled = self.normalization_combo.currentData() == "manual"
-        self.gain_spin.setEnabled(enabled)
-        self.offset_spin.setEnabled(enabled)
+        for field in (self.gain_spin, self.offset_spin):
+            field.setEnabled(enabled)
+            set_form_row_visible(self._quality_form, field, enabled)
 
     def _options_changed(self, *_):
+        self._update_summaries()
         if not self._updating:
             self.optionsChanged.emit()
 
@@ -240,6 +280,7 @@ class InferenceControlsWidget(QtWidgets.QWidget):
             self._update_checkpoints()
         finally:
             self._updating = False
+        self._sync_model_options()
         self.selectionChanged.emit()
 
     def current_values(self) -> dict:
@@ -262,6 +303,7 @@ class InferenceControlsWidget(QtWidgets.QWidget):
             "manual_gain": float(self.gain_spin.value()),
             "manual_offset": float(self.offset_spin.value()),
             "temporal_edge_mode": str(self.edge_combo.currentData() or ""),
+            **self._hdn.get_values(),
         }
 
     # Convenience names for host parameter adapters; neither serializes anything.
@@ -300,9 +342,11 @@ class InferenceControlsWidget(QtWidgets.QWidget):
                 raise ValueError(f"Unsupported temporal edge choice {edge!r}")
             self.edge_combo.setCurrentIndex(index)
             self._update_manual_controls()
+            self._hdn.set_values(supplied)
         finally:
             self._updating = False
         self.refresh_catalog()
+        self._update_summaries()
         self.optionsChanged.emit()
 
     def set_settings(self, settings: Settings):
@@ -342,6 +386,54 @@ class InferenceControlsWidget(QtWidgets.QWidget):
             saved = load_saved_run(run["run_dir"], paths=paths)
         return bool(saved.is_lvae)
 
+    def _sync_model_options(self):
+        try:
+            active = self.selected_model_is_hdn()
+        except Exception as exc:
+            active = False
+            self.status.setToolTip(f"Cannot inspect selected model: {exc}")
+        else:
+            self.status.setToolTip("")
+        self._is_hdn = active
+        self._hdn.set_hdn_available(active)
+        set_form_row_visible(self._speed_form, self._diagnostics["plan"], active)
+        self._update_summaries()
+
+    def _update_summaries(self):
+        values = self.get_values()
+        identity = values["model_name"] or values["run_id"]
+        model = self.model_combo.currentText() if identity else "No model selected"
+        self._model_section.set_summary(model)
+        quality = self.normalization_combo.currentText()
+        speed = f"Tiling {values['tiling_size'] or 'Model settings'}"
+        if self._is_hdn:
+            count = values["hdn_num_samples"]
+            quality += f" · {count} samples" if count else " · model samples"
+            precision = values["hdn_precision"]
+            speed += " · " + ("FP32 legacy" if values["hdn_performance_mode"] == "legacy"
+                               else "Auto precision" if precision == "auto" else precision.upper())
+            if values["hdn_performance_mode"] != "legacy" and values["hdn_batch_size"] > 1:
+                speed += f" · batch {values['hdn_batch_size']}"
+        self._quality_section.set_summary(quality)
+        self._speed_section.set_summary(speed)
+
+    def set_running(self, running: bool):
+        """Update execution feedback without taking ownership of host execution."""
+        if running:
+            self.set_diagnostics(plan="", timing="Inference running…", memory="Measuring…")
+
+    def set_diagnostics(self, *, plan=None, timing=None, memory=None,
+                        plan_details=None, memory_details=None):
+        """Update only supplied last-run diagnostic texts (no option-change signals)."""
+        for key, value, details in (("plan", plan, plan_details), ("timing", timing, None),
+                                    ("memory", memory, memory_details)):
+            field = self._diagnostics[key]
+            if value is not None:
+                field.setText(str(value))
+                field.setToolTip(str(value))
+            if details is not None:
+                field.setToolTip(str(details))
+
     def inference_selection(self) -> InferenceSelection:
         """Return an application-layer inference selection; no inference, model weights or file I/O."""
         values = self.current_values()
@@ -356,6 +448,12 @@ class InferenceControlsWidget(QtWidgets.QWidget):
             crop_size=values["crop_size"], normalization_mode=values["normalization_mode"],
             manual_gain=values["manual_gain"], manual_offset=values["manual_offset"],
             temporal_edge_mode=values["temporal_edge_mode"],
+            hdn_num_samples=values["hdn_num_samples"],
+            performance=(HDNPerformanceOptions(precision="fp32", sample_batch_size=1)
+                         if values["hdn_performance_mode"] == "legacy"
+                         else HDNPerformanceOptions(precision=values["hdn_precision"],
+                                                    sample_batch_size=values["hdn_batch_size"] or 1))
+                        if self._is_hdn else None,
         )
 
 

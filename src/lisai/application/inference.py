@@ -16,6 +16,7 @@ from lisai.config.models.inference import (
 )
 from lisai.config.settings import Settings
 from lisai.model_sources import RunRef
+from lisai.hdn_performance import HDNPerformanceOptions
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,7 @@ class InferenceSelection:
 
     model: str | RunRef
     overrides: ApplyOverrides
+    performance: HDNPerformanceOptions | None = None
 
     @property
     def source(self) -> str:
@@ -76,6 +78,8 @@ def resolve_inference_selection(
     manual_gain: float | None = None,
     manual_offset: float | None = None,
     temporal_edge_mode: str | None = None,
+    hdn_num_samples: int = 0,
+    performance: HDNPerformanceOptions | None = None,
 ) -> InferenceSelection:
     """Validate one workspace-bound model/run and construct sparse ``ApplyOverrides``.
 
@@ -124,6 +128,12 @@ def resolve_inference_selection(
             )
 
     inference_fields: dict = {}
+    if isinstance(hdn_num_samples, bool) or not isinstance(hdn_num_samples, int) or hdn_num_samples < 0:
+        raise ValueError("HDN samples must be 0 (model settings) or a positive integer.")
+    if performance is not None and not isinstance(performance, HDNPerformanceOptions):
+        raise TypeError("performance must be HDNPerformanceOptions or None.")
+    if hdn_num_samples:
+        inference_fields["lvae_num_samples"] = hdn_num_samples
     tiling = _tiling_override(tiling_size)
     if tiling is not None:
         inference_fields["tiling_size"] = tiling
@@ -155,7 +165,7 @@ def resolve_inference_selection(
         **({"checkpoint": CheckpointOverrides(best_or_last=checkpoint)}
            if source == "run" else {}),
     )
-    return InferenceSelection(model=model, overrides=overrides)
+    return InferenceSelection(model=model, overrides=overrides, performance=performance)
 
 
 __all__ = ["InferenceSelection", "resolve_inference_selection"]
