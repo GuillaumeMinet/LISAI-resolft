@@ -30,9 +30,16 @@ def test_only_standalone_host_owns_file_pickers_and_monitor():
     overview = (ROOT / "qt/training/overview.py").read_text()
     page = (ROOT / "app/training_page.py").read_text()
     assert "TrainingConfigurationWorkspace" in overview
-    assert "TrainingSetupDraft" in overview
-    assert "preview_training_draft" in overview
-    assert "submit_training_draft" in overview
+    controller = (ROOT / "qt/training/controller.py").read_text()
+    assert "TrainingWorkflowController" in overview
+    for name in ("TrainingSetupDraft", "preview_training_draft", "submit_training_draft"):
+        assert name in controller
+        assert name not in overview
+    assert "QtWidgets" not in controller
+    assert "QLayout" not in controller
+    assert "QMessageBox" not in controller
+    assert not any(name == "lisai.app" or name.startswith(("lisai.app.", "imswitch", "improcess"))
+                   for name in _imports("qt/training/controller.py"))
     assert "TrainingMonitorWidget" not in overview
     assert "TrainingJobsWidget(" in page
     assert (ROOT / "qt/training/jobs.py").read_text().count("TrainingMonitorWidget(") == 1
@@ -48,6 +55,6 @@ def test_only_standalone_host_owns_file_pickers_and_monitor():
 def test_workspace_protects_both_workflow_drafts():
     shell = (ROOT / "app/main_window.py").read_text()
     assert "self.training.configuration_workspaces" in shell
-    assert "editor.editor.save(as_new=True)" in shell
+    assert "editor.save_as()" in shell
     assert "self.training.is_busy()" in shell
     assert "self.session.is_active()" in shell

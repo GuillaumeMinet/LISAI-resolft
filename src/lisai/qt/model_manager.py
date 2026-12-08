@@ -340,6 +340,12 @@ class ModelManagerWidget(QtWidgets.QWidget):
             self.cancel_button.setEnabled(False)
             self.status.setText("Cancellation requested…")
 
+    def shutdown(self):
+        """Cancel a download and wait for any transactional install on app exit."""
+        if self._job is not None:
+            self._job.request_cancel()
+            self._job.wait()
+
     def closeEvent(self, event):
         # A hidden internal page keeps working; an actual closed view requests
         # cooperative cancellation, while the global registry retains the QThread.

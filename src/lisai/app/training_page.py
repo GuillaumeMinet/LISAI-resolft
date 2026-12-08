@@ -80,8 +80,7 @@ class StandaloneTrainingPage(QtWidgets.QWidget):
         if paths:
             try:
                 self.quick.data_widget.add_recordings([Path(p) for p in paths])
-                if self.quick._expanded != "data":
-                    self.quick.expand("data")
+                self.quick.show_section("data")
             except Exception as exc:
                 QtWidgets.QMessageBox.warning(self, "Invalid recordings", str(exc))
 
@@ -93,8 +92,7 @@ class StandaloneTrainingPage(QtWidgets.QWidget):
                 paths = sorted(p for p in Path(folder).iterdir()
                                if p.is_file() and p.suffix.lower() in {".tif", ".tiff"})
                 self.quick.data_widget.add_recordings(paths)
-                if self.quick._expanded != "data":
-                    self.quick.expand("data")
+                self.quick.show_section("data")
             except Exception as exc:
                 QtWidgets.QMessageBox.warning(self, "Invalid recordings", str(exc))
 

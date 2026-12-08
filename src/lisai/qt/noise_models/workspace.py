@@ -106,6 +106,8 @@ class NoiseModelsWorkspace(QtWidgets.QWidget):
 
     modelUseRequested = QtCore.Signal(str, bool)  # name, explicitly enable model normalization
     returnRequested = QtCore.Signal()
+    modelSaved = QtCore.Signal(str)
+    busyChanged = QtCore.Signal(bool)
 
     def __init__(self, settings, parent=None):
         super().__init__(parent)
@@ -141,6 +143,7 @@ class NoiseModelsWorkspace(QtWidgets.QWidget):
         self.creator = NoiseModelCreator(self.mode_tabs)
         self.creator.settings = settings
         self.creator.modelSaved.connect(self._model_saved)
+        self.creator.busyChanged.connect(self.busyChanged)
         self.mode_tabs.addTab(self.creator, "Create new model")
         self.clear_request_context()
 
@@ -190,6 +193,7 @@ class NoiseModelsWorkspace(QtWidgets.QWidget):
                 break
         self.mode_tabs.setCurrentIndex(0)
         self._update_legacy_button()
+        self.modelSaved.emit(name)
 
     def clear_request_context(self) -> None:
         self._request_label = None
@@ -220,7 +224,23 @@ class NoiseModelsWorkspace(QtWidgets.QWidget):
             self.modelUseRequested.emit(name, not self.use_normalization.isHidden()
                                         and self.use_normalization.isChecked())
 
-    def set_settings(self, settings) -> None:
+    def shutdown(self):
+        self.creator.shutdown()
+
+    def refresh(self):
+        self.browser.refresh()
+        self._update_legacy_button()
+
+    def is_busy(self):
+        return self.creator.is_busy() or self.creator.preview_busy()
+
+    @property
+    def has_unsaved_changes(self):
+        return self.creator.has_unsaved_results
+
+    def set_settings(self, settings, *, discard_unsaved=False) -> None:
+        if self.has_unsaved_changes and not discard_unsaved:
+            raise RuntimeError("Save or explicitly discard the current noise calibration first.")
         # Reject an unsafe transition before changing the browser's workspace.
         self.creator.discard_session()
         self.creator.settings = settings

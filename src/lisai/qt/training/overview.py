@@ -6,18 +6,13 @@ selection. A process monitor belongs to the enclosing Training host, not here.
 """
 from __future__ import annotations
 
-import importlib.util
-
 import yaml
 from qtpy import QtCore, QtWidgets
 
-from lisai.application import (
-    TrainingSetupDraft, preview_training_draft, revalidate_training_draft,
-    submit_training_draft, validate_training_submission, training_command,
-    list_usable_training_runs, noise_model_normalization_warning,
-)
+from lisai.application import noise_model_normalization_warning
 from lisai.qt.training.compact_section import CompactSection
 from lisai.qt.training.configuration_workspace import TrainingConfigurationWorkspace
+from lisai.qt.training.controller import TrainingWorkflowController
 from lisai.qt.training.data_panels import (
     QuickTrainingDataWidget, BenchmarkTrainingDataWidget, QuickRestorationPanel,
 )
@@ -61,9 +56,9 @@ class TrainingOverviewWidget(QtWidgets.QWidget):
         self.settings = settings
         self.workflow = workflow
         self.session = session or get_training_session()
-        self.draft = TrainingSetupDraft(workflow=workflow)
-        self._preview = None
-        self._pending_completion = None
+        self.controller = TrainingWorkflowController(
+            settings, self, workflow=workflow, session=self.session, is_busy=self.is_busy)
+        self.draft = self.controller.draft
         self._expanded = None
 
         outer = QtWidgets.QVBoxLayout(self)
@@ -212,9 +207,9 @@ class TrainingOverviewWidget(QtWidgets.QWidget):
         self.jobs_button.clicked.connect(self.jobsRequested.emit)
         self.session.changed.connect(self._session_changed)
         self.session.started_new.connect(self._session_changed)
-        self.draft.document = self.configuration.document
+        self.controller.set_document(self.configuration.document)
         if self.restoration is not None:
-            self.draft.restore_after_training = self.restoration.restore_after_training
+            self.controller.set_restore_after_training(self.restoration.restore_after_training)
         self._summary()
         self._session_changed()
 
@@ -252,21 +247,20 @@ class TrainingOverviewWidget(QtWidgets.QWidget):
         self._show_restoration_details(self.restoration.isHidden())
 
     def _restore_changed(self, enabled):
-        self.draft.restore_after_training = enabled
+        self.controller.set_restore_after_training(enabled)
         self._invalidate()
 
     def _data_changed(self, selection):
-        self.draft.data_selection = selection
+        self.controller.set_data_selection(selection)
         if self.restoration is not None:
             self.restoration.set_snapshot(selection)
         self._invalidate()
 
     def _document_changed(self, document):
-        self.draft.document = document
+        self.controller.set_document(document)
         self._invalidate()
 
     def _invalidate(self):
-        self._preview = None
         self.preview_text.clear()
         self.validation.setText("Setup changed. Validate to preview, or Start to validate and launch.")
         self._summary()
@@ -318,17 +312,17 @@ class TrainingOverviewWidget(QtWidgets.QWidget):
         self.overview_details.setText(
             f"Experiment: {experiment}" + (f"\nNoise model: {noise}" if noise else ""))
 
+    @property
+    def _preview(self):
+        """Compatibility alias for older overview tests/consumers."""
+        return self.controller.preview
+
     def validate_for_launch(self):
-        self._preview = None
+        self.controller.invalidate()
         self.start_button.setEnabled(False)
         try:
-            if self.session.is_active():
-                raise RuntimeError("A local training process is already active. See Jobs.")
-            if self.is_busy():
-                raise RuntimeError("Finish the active import or restoration first.")
-            self.draft.document = self.configuration.document
-            preview = preview_training_draft(self.draft, settings=self.settings)
-            self._preview = preview
+            self.controller.set_document(self.configuration.document)
+            preview = self.controller.validate()
             result = preview.result
             if self.workflow == "quick":
                 splits = result.split_preview.get("splits", {})
@@ -355,8 +349,7 @@ class TrainingOverviewWidget(QtWidgets.QWidget):
         return self._preview is not None
 
     def _can_attempt_launch(self):
-        return (bool(self.configuration.document.yaml_text.strip())
-                and (self.workflow == "benchmark" or bool(self.draft.data_selection)))
+        return self.controller.can_attempt_launch()
 
     def start_training(self):
         if self.is_busy() or self.session.is_active():
@@ -369,40 +362,18 @@ class TrainingOverviewWidget(QtWidgets.QWidget):
             # Always revalidate the draft, files and source provenance immediately
             # before creating the immutable submission; no queue job is created.
             preview = self._preview
-            revalidate_training_draft(self.draft, preview, settings=self.settings)
-            if self.workflow == "quick":
-                confirm = (f"Train HDN on snapshot {self.draft.data_selection!r}?\n"
-                           "The original configuration will not be modified.")
-            else:
-                plan = preview.result.plan
-                confirm = (f"{plan.mode}: {plan.experiment_name} using {plan.dataset_name}?\n"
-                           "The effective YAML will be frozen as a submission snapshot.")
-            if preview.result.warnings:
-                confirm += "\n\nAdvisory warnings:\n" + "\n".join(
-                    f"- {message}" for message in preview.result.warnings)
+            confirm = self.controller.confirmation_text(preview)
             if QtWidgets.QMessageBox.question(
                 self, "Confirm training", confirm,
                 QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
                 QtWidgets.QMessageBox.No,
             ) != QtWidgets.QMessageBox.Yes:
                 return
-            for dependency in ("torch", "h5py", "tensorboard"):
-                if importlib.util.find_spec(dependency) is None:
-                    raise RuntimeError(f"Training needs {dependency!r}; install LISAI [full].")
-            submission = submit_training_draft(self.draft, preview, settings=self.settings)
-            plan = validate_training_submission(submission, settings=self.settings)
-            command = training_command(self.settings, plan)
-            run_ids_before = {run["run_id"] for run in list_usable_training_runs(self.settings)}
             snapshot_name = self.draft.data_selection if self.workflow == "quick" else None
             auto_restore = self.draft.restore_after_training if self.workflow == "quick" else False
             callback = ((lambda run_id, name=snapshot_name, auto=auto_restore:
                          self._quick_finished(run_id, name, auto)) if self.workflow == "quick" else None)
-            self.session.start(
-                settings=self.settings, plan=plan, command=command,
-                run_ids_before=run_ids_before, run_dir=plan.run_dir,
-                on_completed=callback, workflow_origin=self.workflow,
-            )
-            self._preview = None
+            submission = self.controller.launch(preview, on_completed=callback)
             self.validation.setText(
                 f"Submitted {submission.submission_id}. Open Jobs for logs and process controls.")
             self.preview_text.clear()

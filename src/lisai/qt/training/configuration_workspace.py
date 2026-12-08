@@ -178,6 +178,22 @@ class TrainingConfigurationWorkspace(QtWidgets.QWidget):
     def has_unsaved_changes(self) -> bool:
         return bool(self.document.yaml_text.strip()) and self.document.dirty
 
+    def save_as(self) -> bool:
+        """Offer Save As using the existing editor; return whether edits are saved."""
+        self.editor.save(as_new=True)
+        return not self.has_unsaved_changes
+
+    def refresh_noise_models(self):
+        """Refresh guided choices without replacing the working YAML."""
+        self.editor.reload_guided()
+
+    def noise_model_needs_normalization(self) -> bool:
+        try:
+            return (self.document.read_field(("experiment", "task", "name")) == "denoising_hdn"
+                    and self.document.read_field(("normalization", "load_from_noise_model")) is not True)
+        except (ValueError, TypeError):
+            return False
+
     def set_source_kind(self, kind: str) -> None:
         if kind not in {name for _, name in _KINDS}:
             raise ValueError(f"Unknown configuration source kind: {kind}")

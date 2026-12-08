@@ -63,6 +63,7 @@ class NoiseModelCreator(NoiseModelCreationShell):
     """
 
     modelSaved = QtCore.Signal(str)
+    busyChanged = QtCore.Signal(bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -416,9 +417,9 @@ class NoiseModelCreator(NoiseModelCreationShell):
             self.fit_status.setText("Fitting GMM; loss updates come from the numerical trainer.")
             self.show_step(2)
             self._worker_kind = "gmm_fit"
-            self._set_running(True)
             worker = QtCore.QProcess(self)
             self._worker = worker
+            self._set_running(True)
             worker.setProcessChannelMode(QtCore.QProcess.MergedChannels)
             self._configure_worker_cancel(worker, root)
             worker.readyReadStandardOutput.connect(self._read_process_output)
@@ -428,6 +429,10 @@ class NoiseModelCreator(NoiseModelCreationShell):
                                           str(request_file), str(root)])
         except (OSError, ValueError, TypeError) as exc:
             self.fit_status.setText(f"Could not start fitting: {exc}")
+            worker, self._worker = self._worker, None
+            self._worker_kind = None
+            if worker is not None:
+                worker.deleteLater()
             self._set_running(False)
             self._cleanup_scratch()
 
@@ -693,6 +698,7 @@ class NoiseModelCreator(NoiseModelCreationShell):
         worker.failed.connect(lambda error: self.preview_label.setText(f"Cannot preview: {error}"))
         worker.finished.connect(self._preview_finished)
         worker.start()
+        self.busyChanged.emit(True)
 
     def _preview_finished(self):
         worker = self._preview_worker
@@ -702,6 +708,7 @@ class NoiseModelCreator(NoiseModelCreationShell):
         if self._preview_pending:
             self._preview_pending = False
             self._start_preview()
+        self.busyChanged.emit(self.is_busy() or self.preview_busy())
 
     def _receive_preview(self, arrays):
         if not self.accepted_pairs or self._preview_worker is None or (
@@ -756,9 +763,9 @@ class NoiseModelCreator(NoiseModelCreationShell):
             self.hist_log.clear()
             self.hist_status.setText("Generating histogram in a local subprocess…")
             self._worker_kind = "histogram"
-            self._set_running(True)
             worker = QtCore.QProcess(self)
             self._worker = worker
+            self._set_running(True)
             worker.setProcessChannelMode(QtCore.QProcess.MergedChannels)
             self._configure_worker_cancel(worker, root)
             worker.readyReadStandardOutput.connect(self._read_process_output)
@@ -768,6 +775,10 @@ class NoiseModelCreator(NoiseModelCreationShell):
                                           str(request_file), str(root)])
         except (ValueError, OSError) as exc:
             self.hist_status.setText(f"Histogram failed: {exc}")
+            worker, self._worker = self._worker, None
+            self._worker_kind = None
+            if worker is not None:
+                worker.deleteLater()
             self._set_running(False)
             self._cleanup_scratch()
 
@@ -818,6 +829,7 @@ class NoiseModelCreator(NoiseModelCreationShell):
             control.setEnabled(not running)
         self.device_combo.setEnabled(not running)
         self.fit_plot.setEnabled(not running)
+        self.busyChanged.emit(bool(running) or self.preview_busy())
 
     def _read_process_output(self):
         if self._worker is not None:
@@ -912,6 +924,20 @@ class NoiseModelCreator(NoiseModelCreationShell):
         if self.is_busy():
             self._force_stop_requested = True
             self._worker.kill()
+
+    def shutdown(self):
+        """Reap active workers on application exit, not merely when hiding a page."""
+        worker = self._worker
+        if worker is not None:
+            self.stop_histogram()
+            if not worker.waitForFinished(1500):
+                self._force_stop_requested = True
+                worker.kill()
+                worker.waitForFinished(1500)
+        self._preview_pending = False
+        preview = self._preview_worker
+        if preview is not None:
+            preview.wait()
 
     def is_busy(self) -> bool:
         return self._worker is not None

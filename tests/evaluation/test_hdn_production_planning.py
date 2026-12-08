@@ -16,7 +16,7 @@ from lisai.evaluation.inference import planning
 import importlib
 apply_module = importlib.import_module("lisai.evaluation.run_apply_model")
 from lisai.evaluation.run_apply_model import compute_prediction_array
-from tests.evaluation.test_l3_runref_predict import _run_fixture
+from tests.evaluation.test_saved_run_prediction import _run_fixture
 
 
 def test_public_options_are_strict_and_sparse():

@@ -146,9 +146,14 @@ class LisaiMainWindow(QtWidgets.QMainWindow):
         self._noise_overview = None
         self._connect_noise_requests()
         self.noise_models.modelUseRequested.connect(self._use_requested_noise_model)
+        self.noise_models.modelSaved.connect(self._refresh_noise_choices)
         self.tabs.currentChanged.connect(self._tab_changed)
         self.training.openRestoredRequested.connect(self._display_restored)
         self._refresh_header()
+
+    def _refresh_noise_choices(self, *_):
+        for editor in self.training.configuration_workspaces:
+            editor.refresh_noise_models()
 
     def _connect_noise_requests(self):
         # Bind the exact source editor, not the editor in the currently visible
@@ -187,7 +192,7 @@ class LisaiMainWindow(QtWidgets.QMainWindow):
 
     def _tab_changed(self, index):
         if self.tabs.widget(index) is self.noise_models:
-            self.noise_models.browser.refresh()
+            self.noise_models.refresh()
         elif self._noise_target is not None:
             # Leaving the browser cancels the pending navigation intention.
             # Re-entering directly must never apply to a stale editor.
@@ -210,15 +215,14 @@ class LisaiMainWindow(QtWidgets.QMainWindow):
         )
 
     def _check_transition(self, *, closing: bool) -> bool:
-        creator = self.noise_models.creator
-        if creator.is_busy() or creator.preview_busy():
+        if self.noise_models.is_busy():
             QtWidgets.QMessageBox.information(
                 self, "Noise calibration active",
                 "Stop noise calibration or finish the TIFF preview before "
                 + ("closing LISAI." if closing else "changing workspaces."),
             )
             return False
-        if creator.has_unsaved_results and QtWidgets.QMessageBox.question(
+        if self.noise_models.has_unsaved_changes and QtWidgets.QMessageBox.question(
             self, "Unsaved noise calibration",
             "The noise-model creation session has unsaved histogram/GMM results. "
             "Discard it and " + ("close LISAI?" if closing else "change workspaces?"),
@@ -262,7 +266,7 @@ class LisaiMainWindow(QtWidgets.QMainWindow):
             if decision == QtWidgets.QMessageBox.Cancel:
                 return False
             if decision == QtWidgets.QMessageBox.Yes:
-                editor.editor.save(as_new=True)
+                editor.save_as()
                 if editor.has_unsaved_changes:
                     return False  # save failed or was cancelled
         return True
@@ -294,7 +298,7 @@ class LisaiMainWindow(QtWidgets.QMainWindow):
         self.inference.set_settings(selected)
         self.training.openRestoredRequested.connect(self._display_restored)
         self._connect_noise_requests()
-        self.noise_models.set_settings(selected)
+        self.noise_models.set_settings(selected, discard_unsaved=True)
         self.tabs.setCurrentIndex(previous_index)
         self._refresh_header()
         # Remember only after validation and a successful workspace transition.

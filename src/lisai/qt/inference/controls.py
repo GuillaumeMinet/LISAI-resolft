@@ -269,17 +269,20 @@ class InferenceControlsWidget(QtWidgets.QWidget):
 
     def set_values(self, values: dict):
         """Restore UI preferences; preserve unavailable identities for explicit review."""
-        values = dict(values)
+        supplied = dict(values)
+        values = {**self.current_values(), **supplied}
         source = str(values.get("model_source", self._source()))
         if source not in {"installed", "run"}:
             raise ValueError(f"Unsupported model source {source!r}")
-        self._requested[source] = str(values.get(
+        self._requested[source] = str(supplied.get(
             "run_id" if source == "run" else "model_name", self._requested[source]
         ) or "")
         self._updating = True
         try:
             self.source_combo.setCurrentIndex(0 if source == "installed" else 1)
             checkpoint = str(values.get("checkpoint_selector", "best") or "best")
+            if checkpoint not in {"best", "last"}:
+                raise ValueError(f"Unsupported checkpoint: {checkpoint!r}")
             self.checkpoint_combo.setCurrentIndex(1 if checkpoint == "last" else 0)
             tiling = values.get("tiling_size", "")
             self.tiling_combo.setCurrentText("Model settings" if tiling in (None, "") else str(tiling))
@@ -319,6 +322,25 @@ class InferenceControlsWidget(QtWidgets.QWidget):
             self.source_combo.setCurrentIndex(0 if source == "installed" else 1)
         else:
             self.refresh_catalog()
+
+    def selected_model_is_hdn(self) -> bool:
+        """Read model metadata only; missing/invalid model metadata raises."""
+        values = self.current_values()
+        from lisai.infra.paths import Paths
+        paths = Paths(self.settings)
+        if values["model_source"] == "installed":
+            from lisai.promoted_models.package import load_promoted_model
+            name = values["model_name"]
+            if not name or name not in self._available:
+                return False
+            saved = load_promoted_model(name, paths=paths).saved_run
+        else:
+            from lisai.evaluation.saved_run import load_saved_run
+            run = self._runs.get(values["run_id"])
+            if run is None:
+                return False
+            saved = load_saved_run(run["run_dir"], paths=paths)
+        return bool(saved.is_lvae)
 
     def inference_selection(self) -> InferenceSelection:
         """Return an application-layer inference selection; no inference, model weights or file I/O."""

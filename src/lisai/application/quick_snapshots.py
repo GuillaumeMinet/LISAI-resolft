@@ -26,6 +26,8 @@ from lisai.data.import_training import (
 )
 from lisai.infra.paths import Paths
 
+from .datasets import TrainingRecording, training_recording_sources
+
 if TYPE_CHECKING:
     from lisai.config.settings import Settings
 
@@ -130,7 +132,7 @@ def _safe_relative(value: str, *, label: str) -> PurePosixPath:
 
 
 def create_quick_training_snapshot(
-    inputs: Sequence[RecordingInput], *, settings: Settings,
+    inputs: Sequence[RecordingInput | TrainingRecording], *, settings: Settings,
     name: str | None = None,
     data_type: str = "recon", data_format: str = "timelapse",
     source_label: str | None = None,
@@ -142,7 +144,9 @@ def create_quick_training_snapshot(
     """
     paths = Paths(settings)
     data_type = _safe_component(data_type, label="data type")
-    records, _total_frames = _validate_recordings(inputs, data_format)
+    normalized = [training_recording_sources([item], [], data_format)[0]
+                  if isinstance(item, TrainingRecording) else item for item in inputs]
+    records, _total_frames = _validate_recordings(normalized, data_format)
     _validate_source_tiff_axes(records, data_format)
     if source_label is not None and not isinstance(source_label, str):
         raise TypeError("source_label must be a string or None.")

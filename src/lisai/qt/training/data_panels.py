@@ -11,7 +11,7 @@ import numpy as np
 from qtpy import QtCore, QtWidgets
 
 from lisai.application import (
-    create_quick_training_snapshot, list_quick_snapshot_summaries,
+    TrainingRecording, create_quick_training_snapshot, list_quick_snapshot_summaries,
     load_quick_training_snapshot, list_usable_training_runs,
     plan_restore_from_run, restore_quick_training,
 )
@@ -57,6 +57,7 @@ class QuickTrainingDataWidget(QtWidgets.QWidget):
         super().__init__(parent)
         self.settings = settings
         self._inputs = []
+        self._recordings_saved = False
         self._selected = None
         self._worker = None
         self._snapshot_descriptions = {}
@@ -140,14 +141,34 @@ class QuickTrainingDataWidget(QtWidgets.QWidget):
     def is_busy(self):
         return self._worker is not None
 
-    def set_recordings(self, recordings):
+    def shutdown(self):
+        """Finish an atomic snapshot write before application teardown."""
+        if self._worker is not None:
+            self._worker.wait()
+
+    def set_recordings(self, recordings, *, data_format=None):
         if self.is_busy():
             raise RuntimeError("Cannot modify recordings during snapshot creation.")
-        self._inputs = list(recordings)
+        inputs = list(recordings)
+        if data_format is not None:
+            index = self.format_combo.findData(data_format)
+            if index < 0:
+                raise ValueError(f"Unknown recording format: {data_format!r}")
+            self.format_combo.setCurrentIndex(index)
+        elif inputs and all(isinstance(item, TrainingRecording) for item in inputs):
+            axes = {tuple(item.axes) for item in inputs}
+            if len(axes) == 1:
+                fmt = {("Y", "X"): "single", ("T", "Y", "X"): "timelapse"}.get(next(iter(axes)))
+                if fmt:
+                    self.format_combo.setCurrentIndex(self.format_combo.findData(fmt))
+        self._inputs = inputs
+        self._recordings_saved = False
         self.sources.clear()
         for index, item in enumerate(self._inputs, 1):
             if isinstance(item, (str, Path)):
                 text = str(Path(item).name)
+            elif isinstance(item, TrainingRecording):
+                text = f"{item.name} · {np.asarray(item.data).shape} · {''.join(item.axes)}"
             elif isinstance(item, tuple) and len(item) == 2:
                 text = f"{item[0]} · {np.asarray(item[1]).shape}"
             else:
@@ -156,6 +177,11 @@ class QuickTrainingDataWidget(QtWidgets.QWidget):
         self.mode.setCurrentIndex(1)
         self._select(None)
         self.status.setText(f"{len(self._inputs)} recordings selected. Create a snapshot to use them.")
+
+    @property
+    def has_pending_recordings(self):
+        """True when the currently supplied arrays/files are not a selected snapshot."""
+        return bool(self._inputs) and not self._recordings_saved
 
     def add_recordings(self, recordings):
         existing = {Path(p).resolve() for p in self._inputs if isinstance(p, (str, Path))}
@@ -238,6 +264,7 @@ class QuickTrainingDataWidget(QtWidgets.QWidget):
         worker.start()
 
     def _created(self, snapshot):
+        self._recordings_saved = True
         self.refresh_snapshots()
         with QtCore.QSignalBlocker(self.snapshot_combo):
             index = self.snapshot_combo.findData(snapshot.name)

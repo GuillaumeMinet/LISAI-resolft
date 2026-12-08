@@ -3,7 +3,7 @@
 No image files, model engines, or Qt bindings are imported at package import time.
 """
 
-__all__ = ["InferenceControlsWidget", "ImageViewer2D", "ImageComparisonWidget"]
+__all__ = ["InferenceControlsWidget", "HDNInferenceOptionsWidget", "ImageViewer2D", "ImageComparisonWidget"]
 
 
 def __getattr__(name):
@@ -11,6 +11,10 @@ def __getattr__(name):
         from .controls import InferenceControlsWidget
 
         return InferenceControlsWidget
+    if name == "HDNInferenceOptionsWidget":
+        from .hdn_options import HDNInferenceOptionsWidget
+
+        return HDNInferenceOptionsWidget
     if name == "ImageViewer2D":
         from .image_viewer import ImageViewer2D
 
