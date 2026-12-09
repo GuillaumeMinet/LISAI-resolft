@@ -71,6 +71,7 @@ def test_discard_prompt_and_reset(qapp, environment, monkeypatch):
     panel = TrainingConfigurationWorkspace(settings)
     _click_item(panel)
     original = panel.document.yaml_text
+    original_bytes = path.read_bytes()
     panel.editor.tabs.setCurrentIndex(2)
     panel.editor.raw.setPlainText(original.replace("n_epochs: 200", "n_epochs: 20"))
     panel.set_source_kind("preset")
@@ -81,7 +82,7 @@ def test_discard_prompt_and_reset(qapp, environment, monkeypatch):
     monkeypatch.setattr(QtWidgets.QMessageBox, "question", lambda *a, **kw: QtWidgets.QMessageBox.Yes)
     panel.reset_source()
     assert panel.document.yaml_text == original
-    assert path.read_text() == original
+    assert path.read_bytes() == original_bytes
     panel.close()
 
 

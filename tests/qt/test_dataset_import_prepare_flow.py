@@ -115,7 +115,8 @@ def test_prepared_dataset_requires_explicit_advanced_reprocessing(app, settings,
     panel.load_selected_config()
     assert panel._active_source().data_type == "recon"
     panel.preview()
-    assert panel._preview is not None
+    assert panel._preview is not None, panel.status.text()
+    assert panel._preview.pipeline == "single_recon"
     assert panel._preview.existing_output
     # Merely showing a prepared dataset is not permission to overwrite it.
     monkeypatch.setattr(QtWidgets.QInputDialog, "getText", lambda *a, **kw: ("", False))

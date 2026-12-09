@@ -94,10 +94,15 @@ def test_quick_in_memory_preflight_and_stale_edit(app, setup, monkeypatch):
     quick.configuration.set_document(TrainingConfigDocument.open(settings, path))
     quick.data_widget._select(snapshot.name)
     assert quick.validate_for_launch(), quick.validation.text()
+    assert quick._preview is not None
     assert quick.start_button.isEnabled()
     quick.configuration.document.update_field(("training", "n_epochs"), 12)
     quick.configuration.editor.refresh_document_view()
-    assert not quick.start_button.isEnabled()
+    # An edit invalidates the previous preflight, but Start can validate again.
+    assert quick._preview is None
+    assert quick.start_button.isEnabled()
+    assert quick.validate_for_launch(), quick.validation.text()
+    assert quick._preview.result.effective_config["training"]["n_epochs"] == 12
     assert "12 epochs" in quick.overview_method.text()
     monkeypatch.setattr(QtWidgets.QMessageBox, "question", lambda *a, **k: QtWidgets.QMessageBox.No)
     window.close()

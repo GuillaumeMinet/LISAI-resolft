@@ -531,8 +531,12 @@ class DatasetPreparationWidget(QtWidgets.QWidget):
 
     def _pipeline_changed(self, *_):
         pipeline = self.pipeline_combo.currentData()
+        if pipeline is None:
+            return
+        # Match the complete pipeline name, not a substring: single_recon
+        # must not select the paired_single_recon template.
         for i in range(self.config_combo.count()):
-            if str(pipeline) in self.config_combo.itemText(i):
+            if Path(self.config_combo.itemText(i)).stem == pipeline:
                 self.config_combo.setCurrentIndex(i)
                 break
 
