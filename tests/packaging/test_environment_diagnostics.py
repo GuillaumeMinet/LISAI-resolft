@@ -75,6 +75,6 @@ assert 'lisai' not in sys.modules
     env = os.environ.copy()
     env["PYTHONPATH"] = str(Path(__file__).resolve().parents[2] / "src")
     result = subprocess.run([sys.executable, "-c", script], cwd=tmp_path,
-                            env=env, capture_output=True, text=True)
+                            env=env, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr
     assert "simulated broken torch installation" in result.stdout

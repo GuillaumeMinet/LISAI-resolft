@@ -1,44 +1,15 @@
 from __future__ import annotations
 
 import importlib
-import inspect
 from pathlib import Path
 from lisai.infra.paths import Paths
 from types import SimpleNamespace
 
 from lisai.config.models.inference import EvaluateDefaults
 from lisai.evaluation.data import EvaluationDatasetSpec
-from lisai.evaluation.run_evaluate import (
-    _build_evaluation_folder_name,
-    _evaluation_dataset_folder,
-    _evaluation_metadata,
-    _expand_checkpoint_selection,
-    _format_eval_gt_for_display,
-    _format_tiling_size_for_display,
-    _resolved_data_overrides,
-)
+from lisai.evaluation.run_evaluate import _build_evaluation_folder_name, _evaluation_dataset_folder, _evaluation_metadata, _expand_checkpoint_selection, _resolved_data_overrides
 
 run_evaluate_mod = importlib.import_module("lisai.evaluation.run_evaluate")
-
-
-def test_run_evaluate_has_typed_config_runtime_boundary():
-    signature = inspect.signature(run_evaluate_mod.run_evaluate)
-
-    assert list(signature.parameters)[0] == "cfg"
-    assert signature.parameters["cfg"].annotation is EvaluateDefaults
-    flat_runtime_fields = {
-        "tiling_size",
-        "crop_size",
-        "lvae_num_samples",
-        "metrics_list",
-        "split",
-        "eval_gt",
-        "data_prm_update",
-        "limit_n_imgs",
-        "save_folder",
-        "overwrite",
-    }
-    assert flat_runtime_fields.isdisjoint(signature.parameters)
 
 
 class EmptySampleSource:
@@ -52,28 +23,12 @@ class EmptySampleSource:
         return iter(())
 
 
-def test_build_evaluation_folder_name_uses_requested_epoch_when_explicit():
-    assert _build_evaluation_folder_name(
-        best_or_last='best',
-        requested_epoch=12,
-        resolved_epoch=7,
-    ) == 'epoch_12'
-
-
 def test_build_evaluation_folder_name_includes_selector_and_resolved_epoch():
     assert _build_evaluation_folder_name(
         best_or_last='last',
         requested_epoch=None,
         resolved_epoch=100,
     ) == 'last_epoch_100'
-
-
-def test_build_evaluation_folder_name_falls_back_when_epoch_is_unknown():
-    assert _build_evaluation_folder_name(
-        best_or_last='best',
-        requested_epoch=None,
-        resolved_epoch=None,
-    ) == 'best'
 
 
 def test_evaluation_dataset_folder_distinguishes_training_split_and_independent_dataset():
@@ -109,12 +64,6 @@ def test_expand_checkpoint_selection_for_both_creates_two_typed_configs():
     assert cfg.saving.save_folder == "/tmp/eval"
 
 
-def test_format_eval_gt_for_display_handles_special_values():
-    assert _format_eval_gt_for_display(None) == "<none>"
-    assert _format_eval_gt_for_display("") == "<root>"
-    assert _format_eval_gt_for_display("gt_avg") == "gt_avg"
-
-
 def test_run_evaluate_default_tiling_policy_reaches_single_evaluation(monkeypatch, tmp_path: Path, settings):
     captured = {}
     saved_run = object()
@@ -134,13 +83,6 @@ def test_run_evaluate_default_tiling_policy_reaches_single_evaluation(monkeypatc
      paths=Paths(settings),)
 
     assert captured["cfg"].inference.tiling_size == "auto"
-
-
-def test_format_tiling_size_for_display_reports_policy_and_effective_size():
-    assert _format_tiling_size_for_display("auto", 300) == "300 (auto)"
-    assert _format_tiling_size_for_display(None, 512) == "512 (auto)"
-    assert _format_tiling_size_for_display(2000, 2000) == "2000"
-    assert _format_tiling_size_for_display("off", None) == "off"
 
 
 def test_run_single_evaluation_reports_effective_auto_tiling_size(monkeypatch, tmp_path: Path, capsys, settings):

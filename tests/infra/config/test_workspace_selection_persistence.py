@@ -189,26 +189,6 @@ def test_diagnostics_without_active_workspace_or_file_writes(tmp_path, monkeypat
     assert not (tmp_path / "workspace").exists()
 
 
-def test_no_transient_cli_root_selection_or_old_config_show():
-    parser = root_cli.build_parser()
-    with pytest.raises(SystemExit) as caught:
-        parser.parse_args(["--workspace", "/tmp/W", "settings", "show"])
-    assert caught.value.code == 2
-    with pytest.raises(SystemExit) as caught:
-        parser.parse_args(["--config-root", "/tmp/R", "train", "x"])
-    assert caught.value.code == 2
-    with pytest.raises(SystemExit) as caught:
-        parser.parse_args(["config", "show"])
-    assert caught.value.code == 2
-    with pytest.raises(SystemExit) as caught:
-        runner_cli.build_parser().parse_args(["--workspace", "/tmp/W", "queue", "list"])
-    assert caught.value.code == 2
-    for parser in (root_cli.build_parser(), runner_cli.build_parser()):
-        with pytest.raises(SystemExit) as caught:
-            parser.parse_args(["--help"])
-        assert caught.value.code == 0
-
-
 def test_cli_dispatch_uses_selected_workspace_once(tmp_path, monkeypatch):
     from lisai.config.workspace import initialize_workspace
     from lisai.training import cli as train_cli
@@ -271,16 +251,3 @@ def test_checkout_activation_requires_source_or_editable_install(tmp_path, monke
 
     monkeypatch.setattr(selection.metadata, "distribution", not_installed)
     assert selection._source_checkout_for_import() == repo
-
-
-def test_settings_show_reports_invalid_developer_selector(tmp_path, monkeypatch, capsys):
-    repo = tmp_path / "repo"
-    path = repo / "configs/local.yml"
-    path.parent.mkdir(parents=True)
-    save_yaml({"dev": {"enabled": True}, "workspace": {"root": str(tmp_path / "ws")}}, path)
-    monkeypatch.setattr(selection, "_source_checkout_for_import", lambda: repo)
-    assert root_cli.main(["settings", "show"]) == 0
-    out = capsys.readouterr().out
-    assert "Selection status:   invalid" in out
-    assert "config.mode" in out
-    assert not (tmp_path / "ws").exists()

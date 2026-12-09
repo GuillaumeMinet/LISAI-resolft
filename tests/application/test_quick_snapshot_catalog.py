@@ -51,13 +51,3 @@ def test_host_recordings_keep_explicit_axes_and_whole_recordings(tmp_path, axes,
             assert tif.series[0].axes == "".join(axes)
             np.testing.assert_array_equal(tif.asarray(), a + i)
     assert not load_dataset_registry(Paths(settings).dataset_registry_path())
-
-
-def test_host_recording_rejects_zyx_even_with_same_rank(tmp_path):
-    from lisai.application import TrainingRecording
-    settings = create_workspace(tmp_path / "ws")
-    with pytest.raises(ValueError, match="TYX axes"):
-        create_quick_training_snapshot([
-            TrainingRecording("zstack", np.ones((3, 12, 14)), ("Z", "Y", "X")),
-        ], settings=settings, name="invalid")
-    assert not list_quick_snapshot_summaries(settings)

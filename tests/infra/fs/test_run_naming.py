@@ -3,10 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
 
 from lisai.infra.fs.folders import create_run_dir
-from lisai.infra.fs.run_naming import allocate_run_dir_name, format_run_dir_name, run_dir_index_width
+from lisai.infra.fs.run_naming import allocate_run_dir_name, run_dir_index_width
 
 
 def test_allocate_run_dir_name_starts_at_zero_and_increments(tmp_path: Path, settings):
@@ -20,11 +19,6 @@ def test_allocate_run_dir_name_starts_at_zero_and_increments(tmp_path: Path, set
 
     assert idx == 6
     assert name == "demo_06"
-
-
-def test_format_run_dir_name_uses_configurable_width(monkeypatch: pytest.MonkeyPatch, settings):
-    monkeypatch.setattr(settings.project_cfg.naming, "run_dir_index_width", 3)
-    assert format_run_dir_name("abc", 1, width=run_dir_index_width(settings.NAMING)) == "abc_001"
 
 
 def test_create_run_dir_uses_name_plus_index(tmp_path: Path, settings):

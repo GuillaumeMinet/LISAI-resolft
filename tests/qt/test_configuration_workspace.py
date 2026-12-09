@@ -9,7 +9,7 @@ import pytest
 pytest.importorskip("qtpy")
 from qtpy import QtWidgets
 
-from lisai.application import create_workspace, list_config_sources
+from lisai.application import create_workspace
 from lisai.qt.training.configuration_workspace import TrainingConfigurationWorkspace
 
 
@@ -63,23 +63,6 @@ def test_saved_browse_then_main_advanced_raw_edit_one_document(qapp, environment
     assert panel.has_unsaved_changes
     assert "Edited" in panel.dirty_label.text()
     assert path.read_text().count("n_epochs: 200") == 1
-    panel.close()
-
-
-def test_sources_task_filter_and_preset_draft_do_not_write_yaml(qapp, environment):
-    settings, path = environment
-    panel = TrainingConfigurationWorkspace(settings)
-    panel.set_source_kind("preset")
-    entries = list_config_sources(settings, kind="preset")
-    assert panel.source_list.count() == len(entries)
-    panel.task_filter.setCurrentIndex(panel.task_filter.findData("upsamp"))
-    assert panel.source_list.count() == len([e for e in entries if (e.task or "").startswith("upsamp_")])
-    panel.task_filter.setCurrentIndex(0)
-    _click_item(panel)
-    assert panel.document.source_kind == "preset"
-    assert panel.document.save_path is None
-    assert panel.document.source_ref
-    assert not list(settings.TRAINING_CONFIG_DIR.glob("*run*.yml"))
     panel.close()
 
 

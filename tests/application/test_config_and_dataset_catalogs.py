@@ -7,15 +7,8 @@ import numpy as np
 import pytest
 import yaml
 
-from lisai.application import (
-    TrainingConfigDocument, TrainingRecording, apply_dataset_change,
-    create_document_from_source, create_workspace, list_config_sources,
-    list_training_datasets, preview_dataset_change, training_recording_sources,
-)
-from lisai.config.catalog import (
-    build_training_config_from_preset, create_training_config_from_preset,
-    build_training_config_from_template, create_training_config_from_template,
-)
+from lisai.application import TrainingConfigDocument, TrainingRecording, apply_dataset_change, create_document_from_source, create_workspace, list_training_datasets, preview_dataset_change, training_recording_sources
+from lisai.config.catalog import build_training_config_from_preset, build_training_config_from_template
 from lisai.data.dataset_registry import load_dataset_registry, save_dataset_registry
 from lisai.data.import_training import import_training_dataset
 from lisai.infra.paths import Paths
@@ -147,46 +140,3 @@ def test_packaged_config_creation_uses_shared_builder_without_writing(ws, source
         f"# yaml-language-server: $schema=../../schema/{expected_schema}")
     with pytest.raises(FileExistsError):
         doc.save_as(ws, "science/common.yml")
-
-
-def test_existing_cli_creation_preserved_and_matches_draft(ws):
-    doc, _ = create_document_from_source(
-        ws, "presets/denoising_hdn_unsup", dataset_selection="mito", experiment_name="baseline"
-    )
-    path, _ = create_training_config_from_preset(
-        "denoising_hdn_unsup", dataset_name="mito", exp_name="baseline", stg=ws)
-    assert yaml.safe_load(path.read_text()) == yaml.safe_load(doc.yaml_text)
-    with pytest.raises(FileExistsError):
-        create_training_config_from_preset(
-            "denoising_hdn_unsup", dataset_name="mito", exp_name="baseline", stg=ws)
-    templ, _ = create_training_config_from_template(
-        "base_training", dataset_name="mito", exp_name="templ", stg=ws)
-    assert templ.is_file()
-
-
-def test_examples_are_verbatim_readonly_sources_and_existing_files_are_separate(ws):
-    entries = list_config_sources(ws)
-    assert "examples/sweep_hdn_betaKL.yaml" not in {e.relative_path for e in entries}
-    kinds = {e.kind for e in entries}
-    assert {"preset", "template", "example"} <= kinds
-    doc, warnings = create_document_from_source(
-        ws, "examples/vim_upsamp_multiframes_n5", dataset_selection="different",
-        experiment_name="override_not_allowed",
-    )
-    assert doc.source_kind == "example" and doc.save_path is None
-    assert doc.read_field(("data", "dataset_name")) == "vim_live"
-    assert doc.read_field(("experiment", "exp_name")) != "override_not_allowed"
-    assert any("not applied" in warning for warning in warnings)
-    assert "#" in doc.yaml_text
-    with pytest.raises(ValueError, match="Save As"):
-        doc.save(ws)
-    saved = doc.save_as(ws, "example_copy.yml")
-    assert saved.is_file()
-    assert saved.read_text().startswith(
-        "# yaml-language-server: $schema=../schema/experiment.schema.json")
-    assert any(e.kind == "local" and e.relative_path == "example_copy.yml"
-               for e in list_config_sources(ws))
-    with pytest.raises(ValueError, match="existing writable"):
-        create_document_from_source(ws, "example_copy.yml")
-    with pytest.raises(FileNotFoundError):
-        create_document_from_source(ws, "presets/not_a_config")

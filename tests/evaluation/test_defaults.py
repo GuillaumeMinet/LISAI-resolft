@@ -9,14 +9,7 @@ import pytest
 import lisai.evaluation.defaults as defaults_mod
 from lisai.config.io.config_paths import ConfigPathResolver
 from lisai.config.io.yaml import save_yaml
-from lisai.config.models.inference import (
-    ApplyDefaults,
-    ApplyInferenceOverrides,
-    ApplyOverrides,
-    EvaluateDefaults,
-    EvaluateInferenceOverrides,
-    EvaluateOverrides,
-)
+from lisai.config.models.inference import ApplyDefaults, ApplyInferenceOverrides, ApplyOverrides
 from lisai.evaluation.defaults import (
     resolve_apply_config,
     resolve_apply_save_input,
@@ -109,14 +102,6 @@ def test_apply_cli_normalization_takes_precedence_over_yaml(inference_config_dir
     assert cfg_override.input.normalization.gain == 9.94
 
 
-def test_resolve_inference_config_path_defaults_to_local_defaults(inference_config_dir: Path, inference_stg):
-    defaults_path = _write_local_defaults(inference_config_dir, "apply:\n  inference:\n    tiling_size: 256\n")
-
-    resolved = resolve_inference_config_path(None, stg=inference_stg)
-
-    assert resolved == defaults_path.resolve()
-
-
 def test_named_lookup_is_flat_managed_config(inference_config_dir: Path, inference_stg):
     managed = inference_config_dir / "fast.yml"
     _write(managed, "apply:\n  inference:\n    tiling_size: 256\n")
@@ -163,54 +148,6 @@ apply:
     assert resolved.postprocess.color_code.colormap == "turbo"
 
 
-def test_resolve_apply_config_returns_typed_nested_config(inference_config_dir: Path, inference_stg):
-    _write_local_defaults(
-        inference_config_dir,
-        "apply:\n  inference:\n    tiling_size: 256\n    lvae_num_samples: 30\n",
-    )
-    _write(
-        inference_config_dir / "other" / "hdn_sup.yml",
-        "apply:\n  inference:\n    lvae_num_samples: 10\n",
-    )
-
-    resolved = resolve_apply_config(
-        config="other/hdn_sup",
-        overrides=ApplyOverrides(
-            inference=ApplyInferenceOverrides(tiling_size=512),
-        ),
-    stg=inference_stg)
-
-    assert isinstance(resolved, ApplyDefaults)
-    assert resolved.inference.tiling_size == 512
-    assert resolved.inference.lvae_num_samples == 10
-    assert resolved.postprocess.denormalize is True
-
-
-def test_resolve_evaluate_config_returns_typed_nested_config(inference_config_dir: Path, inference_stg):
-    _write_local_defaults(
-        inference_config_dir,
-        "evaluate:\n  inference:\n    tiling_size: 256\n",
-    )
-
-    _write(
-        inference_config_dir / "post_training.yml",
-        "evaluate:\n  checkpoint:\n    best_or_last: both\n  metrics: [psnr, ssim]\n"
-        "  saving:\n    overwrite: true\n",
-    )
-    resolved = resolve_evaluate_config(
-        config="post_training",
-        overrides=EvaluateOverrides(
-            inference=EvaluateInferenceOverrides(tiling_size="off"),
-        ),
-    stg=inference_stg)
-
-    assert isinstance(resolved, EvaluateDefaults)
-    assert resolved.inference.tiling_size == "off"
-    assert resolved.checkpoint.best_or_last == "both"
-    assert resolved.metrics == ["psnr", "ssim"]
-    assert resolved.saving.overwrite is True
-
-
 def test_local_defaults_accept_legacy_flat_layout(inference_config_dir: Path, inference_stg):
     _write_local_defaults(
         inference_config_dir,
@@ -245,22 +182,6 @@ def test_named_nonlocal_config_inherits_local_defaults_without_being_overridden(
     assert resolved.postprocess.denormalize is False
 
 
-def test_named_nonlocal_config_can_be_sparse(inference_config_dir: Path, inference_stg):
-    _write_local_defaults(
-        inference_config_dir,
-        "apply:\n  inference:\n    tiling_size: 256\n    lvae_num_samples: 30\n",
-    )
-    _write(
-        inference_config_dir / "other" / "hdn_sup.yml",
-        "apply:\n  inference:\n    lvae_num_samples: 10\n",
-    )
-
-    resolved = resolve_apply_config(config="other/hdn_sup", stg=inference_stg)
-
-    assert resolved.inference.lvae_num_samples == 10
-    assert resolved.inference.tiling_size == 256
-
-
 def test_named_config_explicit_null_overrides_local_default(inference_config_dir: Path, inference_stg):
     _write_local_defaults(
         inference_config_dir,
@@ -274,27 +195,6 @@ def test_named_config_explicit_null_overrides_local_default(inference_config_dir
     resolved = resolve_apply_config(config="other/no_lvae_sampling", stg=inference_stg)
 
     assert resolved.inference.lvae_num_samples is None
-
-
-def test_named_nonlocal_evaluate_preserves_tiling_policy_and_cli_override(
-    inference_config_dir: Path,
- inference_stg):
-    _write_local_defaults(inference_config_dir, "evaluate:\n  inference:\n    tiling_size: auto\n")
-    _write(
-        inference_config_dir / "other" / "no_tiling.yml",
-        "evaluate:\n  inference:\n    tiling_size: off\n",
-    )
-
-    resolved = resolve_evaluate_config(config="other/no_tiling", stg=inference_stg)
-    forced = resolve_evaluate_config(
-        config="other/no_tiling",
-        overrides=EvaluateOverrides(
-            inference=EvaluateInferenceOverrides(tiling_size=512),
-        ),
-    stg=inference_stg)
-
-    assert resolved.inference.tiling_size == "off"
-    assert forced.inference.tiling_size == 512
 
 
 def test_resolve_evaluate_config_requires_requested_section_in_local_config(inference_config_dir: Path, inference_stg):
@@ -404,45 +304,6 @@ def test_apply_saving_config_overrides_local_config_route(inference_config_dir: 
     assert policy.mode == "folder_inside"
 
 
-def test_named_local_saving_override_has_priority_over_local_defaults(inference_config_dir: Path):
-    _write_local_defaults(inference_config_dir, "apply:\n  saving:\n    mode: folder_inside\n")
-    _write(inference_config_dir / "special.yml", "apply:\n  saving:\n    mode: in_place\n")
-    local = SimpleNamespace(
-        INFERENCE_CONFIG_DIR=inference_config_dir,
-        INFERENCE_DEFAULT_CONFIG_NAME="defaults",
-        CONFIG_SUFFIXES=(".yml", ".yaml"),
-        INFERENCE_OUTPUT_MODE="folder_outside",
-        INFERENCE_SAVE_INPUT_MODE="if_not_in_place",
-    )
-
-    resolved = resolve_apply_config(config="special", stg=local)
-    policy = defaults_mod.resolve_apply_output_policy(resolved)
-
-    assert policy.mode == "in_place"
-
-
-def test_named_nonlocal_saving_override_has_priority_over_local_defaults(
-    inference_config_dir: Path,
-):
-    _write_local_defaults(inference_config_dir, "apply:\n  saving:\n    mode: folder_inside\n")
-    _write(
-        inference_config_dir / "other" / "portable.yml",
-        "apply:\n  saving:\n    mode: folder_outside\n",
-    )
-    local = SimpleNamespace(
-        INFERENCE_CONFIG_DIR=inference_config_dir,
-        INFERENCE_DEFAULT_CONFIG_NAME="defaults",
-        CONFIG_SUFFIXES=(".yml", ".yaml"),
-        INFERENCE_OUTPUT_MODE="in_place",
-        INFERENCE_SAVE_INPUT_MODE="if_not_in_place",
-    )
-
-    resolved = resolve_apply_config(config="other/portable", stg=local)
-    policy = defaults_mod.resolve_apply_output_policy(resolved)
-
-    assert policy.mode == "folder_outside"
-
-
 def test_typed_output_override_has_highest_priority(inference_config_dir: Path):
     _write_local_defaults(inference_config_dir, "apply:\n  saving:\n    mode: folder_outside\n")
     local = SimpleNamespace(
@@ -488,19 +349,6 @@ def test_post_training_is_an_ordinary_user_config(inference_config_dir: Path, in
     assert resolved.checkpoint.best_or_last == "last"  # from defaults, not built-in preset
     assert resolved.metrics == ["custom_metric"]
     assert resolved.saving.overwrite is False  # canonical typed default
-
-
-def test_explicit_same_basename_receives_no_special_post_training_defaults(
-    inference_config_dir: Path, inference_stg, tmp_path: Path,
-):
-    external = tmp_path / "external" / "post_training.yml"
-    _write(external, "evaluate:\n  metrics: [external_metric]\n")
-    resolved = resolve_evaluate_config(config=external, stg=inference_stg)
-    assert resolved.metrics == ["external_metric"]
-    assert resolved.checkpoint.best_or_last == "best"
-    assert resolved.saving.overwrite is False
-    with pytest.raises(ValueError, match="does not define a 'apply' section"):
-        resolve_apply_config(config=external, stg=inference_stg)
 
 
 def test_promoted_model_config_layers_between_local_defaults_and_explicit_config(

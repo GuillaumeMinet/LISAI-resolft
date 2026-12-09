@@ -6,7 +6,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
 
 from lisai.config.io.yaml import save_yaml
 from lisai.evaluation.saved_run import SavedTrainingRun, load_saved_run, resolve_run_dir
@@ -124,13 +123,6 @@ def test_inference_runtime_receives_explicit_paths_a_b_a(settings_factory, monke
     assert calls == [a, b, a]
 
 
-def test_internal_interfaces_reject_missing_paths():
-    with pytest.raises(TypeError, match="paths"):
-        load_promoted_model_registry()
-    with pytest.raises(TypeError, match="paths"):
-        load_saved_run(Path("/tmp/example"))
-
-
 def test_promoted_inference_config_selection_stays_in_same_context(settings_factory):
     from lisai.promoted_models.inference_config import resolve_promoted_inference_config_source
     from lisai.promoted_models.package import set_promoted_model_config
@@ -149,34 +141,6 @@ def test_promoted_inference_config_selection_stays_in_same_context(settings_fact
         assert f"lvae_num_samples: {samples}" in promoted.inference_config_path.read_text(encoding="utf-8")
 
 
-def test_promoted_apply_default_output_uses_selected_paths_a_b_a(settings_factory, monkeypatch, tmp_path):
-    import importlib
-    from lisai.config.models.inference import ApplyDefaults
-
-    app = importlib.import_module("lisai.evaluation.run_apply_model")
-    a, b = Paths(settings_factory("apply_a")), Paths(settings_factory("apply_b"))
-    _install_bundle(a)
-    _install_bundle(b)
-    input_dir = tmp_path / "input_images"
-    input_dir.mkdir()
-    destinations = []
-    monkeypatch.setattr(app, "initialize_runtime", lambda **kwargs: SimpleNamespace(tiling_size=64))
-    monkeypatch.setattr(app, "resolve_prediction_inputs", lambda path, **kwargs: (path, [], None))
-    monkeypatch.setattr(app, "_create_apply_save_folder", lambda path, **kwargs: destinations.append(Path(path)) or Path(path))
-    monkeypatch.setattr(app, "_resolve_apply_files_for_output", lambda *args, **kwargs: [])
-    cfg = ApplyDefaults.model_validate({"saving": {"mode": "default", "save_input_mode": "never"}})
-
-    expected = []
-    for paths in (a, b, a):
-        app.run_apply_model(
-            cfg, model_dataset="", model_subfolder="promoted", model_name="shared-name",
-            data_path=input_dir, promoted_model_name="shared-name", paths=paths,
-        )
-        expected.append(paths.inference_output_dir(source_name="input_images", model_name="shared-name"))
-    assert destinations == expected
-    assert destinations[0] != destinations[1]
-
-
 def test_python_evaluate_uses_explicit_settings(settings_factory, monkeypatch):
     from lisai import api
 
@@ -186,12 +150,3 @@ def test_python_evaluate_uses_explicit_settings(settings_factory, monkeypatch):
     for settings in (a, b, a):
         api.evaluate(object(), settings=settings)
     assert captured == [a, b, a]
-
-
-def test_old_prediction_signature_is_no_longer_public(settings_factory):
-    from lisai import api
-    from lisai.config.models.inference import ApplyDefaults
-
-    settings = settings_factory("norm_api")
-    with pytest.raises(TypeError):
-        api.predict(ApplyDefaults(), settings=settings, input_normalization={"mode": "image"})

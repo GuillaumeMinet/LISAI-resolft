@@ -98,6 +98,7 @@ def test_base_imports_cli_and_workspace_without_full_deps(tmp_path: Path):
         env=env,
         capture_output=True,
         text=True,
+        timeout=90,
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr

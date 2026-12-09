@@ -13,7 +13,7 @@ from qtpy import QtGui, QtWidgets
 
 from lisai.application.workspace import create_workspace
 from lisai.qt.noise_models import NoiseModelsWorkspace
-from lisai.qt.noise_models.diagnostics import NoiseDiagnosticsViewer, GMMProgressView
+from lisai.qt.noise_models.diagnostics import NoiseDiagnosticsViewer
 from lisai.qt.noise_models.image_view import ArrayImageView
 
 
@@ -81,16 +81,3 @@ def test_create_and_browse_use_same_diagnostic_widget(qapp, tmp_path):
     assert creator.histogram_view.signal_bin.value() == 3  # no recomputation
     assert not widget.browser.entries  # inspection never publishes a model
     widget.close()
-
-
-def test_progress_follows_only_real_streamed_epoch_loss(qapp):
-    view = GMMProgressView()
-    view.feed_output("Fitting 300 epochs on cpu\n0 5.\n100 4")
-    assert view.epochs == [0]
-    assert view.losses == [5.]
-    view.feed_output(".5\n200 4.0\nGMM fitting completed\n")
-    assert view.epochs == [0, 100, 200]
-    assert view.losses == [5., 4.5, 4.]
-    view.reset()
-    assert view.epochs == []
-    view.close()

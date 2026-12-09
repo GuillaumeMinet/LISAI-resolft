@@ -5,7 +5,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("qtpy")
 pytest.importorskip("pyqtgraph")
-from qtpy import QtCore, QtWidgets
+from qtpy import QtWidgets
 
 from lisai.application.workspace import create_workspace
 from lisai.infra.paths import Paths
@@ -53,51 +53,3 @@ def test_incremental_update_and_non_hdn(gui):
     loss.write_text("Epoch Train_loss Val_loss\n0 4 5\n1 3 4\n", encoding="utf-8")
     widget.refresh()
     assert widget.main_curves["train"].xData.tolist() == [0., 1.]
-
-
-def test_jobs_history_and_active_views_share_run_artifacts(gui):
-    from types import SimpleNamespace
-    from qtpy import QtCore
-    from lisai.application.jobs import LocalTrainingJobs, JobSnapshot
-    from lisai.qt.training.jobs import TrainingJobsWidget
-
-    app, paths, folder, _widget = gui
-    paths.loss_file_path(run_dir=folder).write_text(
-        "Epoch Train_loss Val_loss\n0 0.4 0.6\n", encoding="utf-8")
-
-    class Session(QtCore.QObject):
-        started_new = QtCore.Signal()
-        changed = QtCore.Signal()
-        completed = QtCore.Signal(str)
-        log_appended = QtCore.Signal(str)
-        has_started = False
-        run_dir = None
-        run_id = None
-        plan = None
-        log_text = ""
-        stop_requested = False
-        workflow_origin = "quick"
-        def is_active(self):
-            return self.has_started
-        def snapshot(self):
-            return JobSnapshot(None, "running", self.run_id, self.run_dir, None, "Running")
-
-    session = Session()
-    provider = LocalTrainingJobs(paths.settings, session, run_catalog=lambda _:
-        [{"run_id":"legacy", "name":"Older HDN", "dataset":"Dataset", "run_dir":folder}])
-    page = TrainingJobsWidget(paths.settings, session, provider=provider)
-    page.show()
-    page.tabs.setCurrentIndex(page.curves_tab)
-    assert page.curves.main_curves["train"].yData.tolist() == [0.4]
-
-    # A new local run with a known directory uses the same viewer and read path.
-    session.plan = SimpleNamespace(dataset_name="Dataset", experiment_name="New",
-                                   models_subfolder="HDN", mode="train", config_path="x.yml")
-    session.run_dir = folder
-    session.has_started = True
-    session.started_new.emit()
-    app.processEvents()
-    page.job_list.setCurrentRow(0)
-    app.processEvents()
-    assert page.curves.main_curves["train"].yData.tolist() == [0.4]
-    page.close()

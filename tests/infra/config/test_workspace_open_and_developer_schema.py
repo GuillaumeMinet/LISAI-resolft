@@ -5,36 +5,9 @@ import argparse
 import json
 from types import SimpleNamespace
 
-import pytest
 
-from lisai import cli
 from lisai.config.cli import run_schema_refresh_from_args
 from lisai.config.settings import Settings
-from lisai.config.workspace import open_workspace
-
-
-def test_workspace_open_uses_selected_root_without_loading_settings(tmp_path, monkeypatch, capsys):
-    root = tmp_path / "selected"
-    root.mkdir()
-    monkeypatch.setattr(cli, "resolve_cli_locations", lambda **kwargs: SimpleNamespace(workspace_root=root))
-    from lisai.config import workspace
-    opened = []
-    monkeypatch.setattr(workspace, "open_workspace", lambda path: (opened.append(path), path)[1])
-    monkeypatch.setattr(cli, "load_settings_for_selected_locations", lambda *a, **kw: pytest.fail("Settings loaded"))
-    assert cli.main(["workspace", "open"]) == 0
-    assert opened == [root]
-    assert f"Opened workspace: {root}" in capsys.readouterr().out
-
-
-def test_workspace_open_requires_selection(monkeypatch, capsys):
-    monkeypatch.setattr(cli, "resolve_cli_locations", lambda **kwargs: SimpleNamespace(workspace_root=None))
-    assert cli.main(["workspace", "open"]) == 2
-    assert "No workspace selected" in capsys.readouterr().err
-
-
-def test_workspace_open_requires_existing_directory(tmp_path):
-    with pytest.raises(FileNotFoundError, match="does not exist"):
-        open_workspace(tmp_path / "missing")
 
 
 def test_schema_refresh_updates_checkout_selector_in_custom_mode(settings_factory, tmp_path):

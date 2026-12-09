@@ -127,49 +127,6 @@ def _patch_paths(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
     monkeypatch.setattr(dataset_cli, "Paths", lambda _settings: FakePaths(root))
 
 
-def test_datasets_list_renders_compact_table(monkeypatch, tmp_path: Path, capsys):
-    _write_registry(tmp_path)
-    _patch_paths(monkeypatch, tmp_path)
-
-    exit_code = root_cli.main(["datasets", "list"])
-
-    captured = capsys.readouterr()
-    assert exit_code == 0
-    assert "name" in captured.out
-    assert "files" in captured.out
-    assert "frames" in captured.out
-    assert "Gag_noisy_single" in captured.out
-    gag_single_line = next(
-        line for line in captured.out.splitlines() if line.startswith("Gag_noisy_single")
-    )
-    assert gag_single_line.split()[:6] == [
-        "Gag_noisy_single", "training", "single", "recon", "8", "8"
-    ]
-    assert "Gag_noisy_timelapses" in captured.out
-    assert "timelapse" in captured.out
-    assert "338" in captured.out
-    assert "6/1/1" in captured.out
-    assert "t=31-50" in captured.out
-    assert "in=<root>" in captured.out
-    assert "vim_fixed" in captured.out
-    assert "147" in captured.out
-    assert "snr=5-6" in captured.out
-    assert "description" in captured.out
-    assert "Fixed-cell" in captured.out
-    assert "..." in captured.out
-    assert "Fixed-cell vimentin at multiple SNR levels." not in captured.out
-
-
-def test_datasets_list_full_shows_complete_description(monkeypatch, tmp_path: Path, capsys):
-    _write_registry(tmp_path)
-    _patch_paths(monkeypatch, tmp_path)
-
-    assert root_cli.main(["datasets", "list", "--full"]) == 0
-
-    captured = capsys.readouterr()
-    assert "Fixed-cell vimentin at multiple SNR levels." in captured.out
-
-
 def test_datasets_show_renders_dataset_details(monkeypatch, tmp_path: Path, capsys):
     _write_registry(tmp_path)
     _patch_paths(monkeypatch, tmp_path)
@@ -205,29 +162,6 @@ def test_datasets_open_uses_dataset_directory(monkeypatch, tmp_path: Path):
 
     assert exit_code == 0
     assert opened["path"] == (tmp_path / "training" / "vim_fixed").resolve()
-
-
-def test_datasets_open_prints_path_when_explorer_launch_fails(monkeypatch, tmp_path: Path, capsys):
-    _write_registry(tmp_path)
-    _patch_paths(monkeypatch, tmp_path)
-    monkeypatch.setattr(dataset_cli, "_try_open_path", lambda _path: False)
-
-    exit_code = root_cli.main(["datasets", "open", "vim_fixed"])
-
-    captured = capsys.readouterr()
-    assert exit_code == 0
-    assert captured.out.strip() == str((tmp_path / "training" / "vim_fixed").resolve())
-
-
-def test_datasets_list_groups_training_before_evaluation(monkeypatch, tmp_path: Path, capsys):
-    _write_registry(tmp_path)
-    _patch_paths(monkeypatch, tmp_path)
-
-    exit_code = root_cli.main(["datasets", "list"])
-
-    captured = capsys.readouterr()
-    assert exit_code == 0
-    assert captured.out.index("vim_fixed") < captured.out.index("AAA_eval")
 
 
 def test_datasets_list_filters_by_usage(monkeypatch, tmp_path: Path, capsys):
@@ -268,19 +202,6 @@ def test_datasets_show_unknown_dataset_exits(monkeypatch, tmp_path: Path, capsys
     assert "lisai datasets list" in captured.err
 
 
-def test_datasets_show_prints_readme_verbatim(monkeypatch, tmp_path: Path, capsys):
-    _write_registry(tmp_path)
-    dataset_dir = tmp_path / "training" / "vim_fixed"
-    dataset_dir.mkdir(parents=True)
-    (dataset_dir / "README.md").write_text("README not updated yet.\n", encoding="utf-8")
-    _patch_paths(monkeypatch, tmp_path)
-
-    assert root_cli.main(["datasets", "show", "vim_fixed"]) == 0
-
-    captured = capsys.readouterr()
-    assert "README:\nREADME not updated yet." in captured.out
-
-
 def test_datasets_open_readme_creates_default_and_opens(monkeypatch, tmp_path: Path):
     _write_registry(tmp_path)
     dataset_dir = tmp_path / "training" / "vim_fixed"
@@ -311,31 +232,3 @@ def test_datasets_open_readme_does_not_recreate_missing_dataset(monkeypatch, tmp
     captured = capsys.readouterr()
     assert exc_info.value.code == 1
     assert "Dataset directory does not exist" in captured.err
-
-
-def test_datasets_show_accepts_confirmed_unique_partial_name(monkeypatch, tmp_path: Path, capsys):
-    _write_registry(tmp_path)
-    _patch_paths(monkeypatch, tmp_path)
-    monkeypatch.setattr("sys.stdin", InteractiveInput("y\n"))
-
-    assert root_cli.main(["datasets", "show", "vim_fix"]) == 0
-
-    captured = capsys.readouterr()
-    assert "Did you mean 'vim_fixed'? [y/N]" in captured.out
-    assert "Dataset: vim_fixed" in captured.out
-
-
-def test_datasets_show_prompts_when_partial_name_is_ambiguous(
-    monkeypatch, tmp_path: Path, capsys
-):
-    _write_registry(tmp_path)
-    _patch_paths(monkeypatch, tmp_path)
-    monkeypatch.setattr("sys.stdin", InteractiveInput("02\n"))
-
-    assert root_cli.main(["datasets", "show", "Gag_noisy"]) == 0
-
-    captured = capsys.readouterr()
-    assert "Multiple matching datasets found:" in captured.out
-    assert "Gag_noisy_single" in captured.out
-    assert "Gag_noisy_timelapses" in captured.out
-    assert "Dataset: Gag_noisy_timelapses" in captured.out

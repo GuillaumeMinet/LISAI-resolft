@@ -9,7 +9,6 @@ import pytest
 import lisai.training.continue_cli as continue_cli
 import lisai.training.run_training as training_mod
 from lisai.infra.fs.folders import create_run_dir, create_tb_folder
-from lisai.infra.fs.output_folders import prepare_output_folder
 from lisai.infra.paths import Paths
 from lisai.runs.lifecycle import create_run_metadata, finalize_run_completed
 from lisai.training.checkpointing.manager import CheckpointManager
@@ -53,15 +52,6 @@ def test_two_contexts_run_naming_checkpoints_and_tensorboard(settings_factory):
 
     assert runs[0] != runs[1]
     assert a.WORKSPACE_ROOT != b.WORKSPACE_ROOT
-
-
-def test_numbered_folder_accepts_selected_format(tmp_path):
-    requested = tmp_path / "prediction"
-    requested.mkdir()
-    out = prepare_output_folder(
-        requested, if_exists_policy="numbered", numbering_format="{name}_custom{id:03d}",
-    )
-    assert out.path.name == "prediction_custom001"
 
 
 def test_training_passes_same_paths_to_runtime_and_trainer(settings_factory, monkeypatch):

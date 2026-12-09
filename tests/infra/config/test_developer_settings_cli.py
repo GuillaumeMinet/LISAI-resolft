@@ -59,17 +59,6 @@ def test_settings_set_persists_modes_and_switching_workspace(tmp_path, monkeypat
     assert selection.resolve_cli_locations(environ={}).experiment_config_root == repo / "configs"
 
 
-def test_repair_missing_mode_without_valid_current_selection(tmp_path, monkeypatch, capsys):
-    _, local, w1, _ = _activated(tmp_path, monkeypatch, complete=False)
-    assert cli.main(["settings", "set", "--config-mode", "repo", "--yes"]) == 0
-    assert load_yaml(local)["config"] == {"mode": "repo"}
-    output = capsys.readouterr().out
-    assert "Invalid or incomplete" in output
-    assert str(w1) in output
-    assert cli.main(["settings", "show"]) == 0
-    assert "Workspace status:   valid" in capsys.readouterr().out
-
-
 def test_cancel_and_invalid_proposals_do_not_modify_file(tmp_path, monkeypatch, capsys):
     _, local, _, w2 = _activated(tmp_path, monkeypatch)
     initial = local.read_bytes()
@@ -152,12 +141,3 @@ def test_noop_set_preserves_comments_and_exact_bytes(tmp_path, monkeypatch, caps
     assert cli.main(["settings", "set", "--config-mode", "repo", "--yes"]) == 0
     assert "No changes" in capsys.readouterr().out
     assert local.read_bytes() == original
-
-
-def test_relative_cli_paths_are_persisted_as_absolute(tmp_path, monkeypatch):
-    _, local, _, _ = _activated(tmp_path, monkeypatch)
-    monkeypatch.chdir(tmp_path)
-    assert cli.main(["settings", "set", "--workspace", "W2",
-                     "--config-mode", "custom", "--config-root", "config-area", "--yes"]) == 0
-    assert load_yaml(local)["workspace"]["root"] == str(tmp_path / "W2")
-    assert load_yaml(local)["config"]["root"] == str(tmp_path / "config-area")

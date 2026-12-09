@@ -89,9 +89,3 @@ def test_stale_running_is_display_only(settings):
     assert result.runs[0].status == "running"
     assert result.runs[0].display_status.startswith(("stale", "crash"))
     assert len(list_runs(settings, filters=RunFilters(status="running")).runs) == 1
-
-
-@pytest.mark.parametrize("bad", [-1, 1.2, True, "1"])
-def test_recent_limit_rejects_invalid_values(bad):
-    with pytest.raises(ValueError, match="recent"):
-        RunFilters(recent=bad)

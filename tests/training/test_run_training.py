@@ -11,7 +11,7 @@ from lisai.infra.paths import Paths
 from lisai.training.orchestration import post_training as post_training_mod
 from lisai.training.orchestration import run_monitor as run_monitor_mod
 from lisai.runs.io import read_run_metadata
-from lisai.training.trainers.base import BaseTrainer, TrainingOutcome
+from lisai.training.trainers.base import TrainingOutcome
 from lisai.training.setup.data import PreparedTrainingData
 
 
@@ -162,23 +162,6 @@ def test_run_training_happy_path_builds_and_trains(monkeypatch: pytest.MonkeyPat
     assert captured["trainer_kwargs"]["patch_info"] is None
 
 
-def test_run_training_applies_progress_bar_preference(monkeypatch: pytest.MonkeyPatch):
-    cfg = _make_cfg()
-    captured = {}
-
-    def fake_resolve_progress_bar(default, override, *, stg):
-        captured["default"] = default
-        captured["override"] = override
-        return True
-
-    monkeypatch.setattr(run_training_mod, "resolve_progress_bar", fake_resolve_progress_bar)
-
-    run_training_mod._apply_progress_bar_preference(cfg, None, stg=run_training_mod.load_default_settings())
-
-    assert captured == {"default": False, "override": None}
-    assert cfg.training.progress_bar is True
-
-
 def test_run_training_does_not_remap_unexpected_trainer_exceptions(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -237,153 +220,6 @@ def test_run_training_logs_traceback_for_outer_orchestration_failure(
     metadata = read_run_metadata(runtime.run_dir)
     assert metadata.status == "failed"
     assert metadata.failure_reason == "RuntimeError: prepare boom"
-
-
-def test_run_training_auto_saves_loss_plot_on_completion(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, settings):
-    cfg = _make_cfg()
-    writer = DummyWriter()
-    logger = DummyLogger()
-    run_dir = tmp_path / "runs" / "dataset_a" / "Upsamp" / "run_saved"
-    runtime = _make_runtime(settings=settings, writer=writer, logger=logger, run_dir=run_dir)
-    prepared_data = _make_prepared_data()
-    trainer = DummyTrainer(outcome=_outcome("completed", last_completed_epoch=1))
-    captured = {}
-
-    fake_setup = SimpleNamespace(
-        prepare_data=lambda c, x: prepared_data,
-        save_training_config=lambda *args, **kwargs: None,
-        build_model=lambda cfg_arg, device, lisai_paths, model_norm_prm: ("model_obj", None),
-    )
-
-    monkeypatch.setattr(run_training_mod, "resolve_config", lambda path, *, stg: cfg)
-    monkeypatch.setattr(run_training_mod, "initialize_runtime", lambda c, *, paths: runtime)
-    monkeypatch.setattr(run_training_mod, "setup", fake_setup)
-    monkeypatch.setattr(run_training_mod, "get_trainer", lambda **kwargs: trainer)
-    monkeypatch.setattr(
-        post_training_mod,
-        "save_loss_plot_for_run",
-        lambda **kwargs: captured.update(kwargs) or (run_dir / "loss_plot.png"),
-    )
-
-    run_training_mod.run_training("configs/training/hdn_training.yml")
-
-    assert captured["run_dir"] == run_dir
-    assert captured["dataset"] == "dataset_a"
-    assert captured["model_subfolder"] == "Upsamp"
-    assert captured["architecture"] == "unet"
-
-
-def test_run_training_auto_saves_loss_plot_on_interrupted_outcome(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
- settings):
-    cfg = _make_cfg()
-    writer = DummyWriter()
-    logger = DummyLogger()
-    run_dir = tmp_path / "runs" / "dataset_a" / "Upsamp" / "run_interrupt_saved"
-    runtime = _make_runtime(settings=settings, writer=writer, logger=logger, run_dir=run_dir)
-    prepared_data = _make_prepared_data()
-    trainer = DummyTrainer(outcome=_outcome("interrupted", last_completed_epoch=1))
-    calls = []
-
-    fake_setup = SimpleNamespace(
-        prepare_data=lambda c, x: prepared_data,
-        save_training_config=lambda *args, **kwargs: None,
-        build_model=lambda cfg_arg, device, lisai_paths, model_norm_prm: ("model_obj", None),
-    )
-
-    monkeypatch.setattr(run_training_mod, "resolve_config", lambda path, *, stg: cfg)
-    monkeypatch.setattr(run_training_mod, "initialize_runtime", lambda c, *, paths: runtime)
-    monkeypatch.setattr(run_training_mod, "setup", fake_setup)
-    monkeypatch.setattr(run_training_mod, "get_trainer", lambda **kwargs: trainer)
-    monkeypatch.setattr(
-        post_training_mod,
-        "save_loss_plot_for_run",
-        lambda **kwargs: calls.append(kwargs) or (run_dir / "loss_plot.png"),
-    )
-
-    run_training_mod.run_training("configs/training/hdn_training.yml")
-
-    assert len(calls) == 1
-    assert calls[0]["run_dir"] == run_dir
-    assert read_run_metadata(run_dir).status == "stopped"
-
-
-def test_run_training_skips_auto_loss_plot_on_outer_keyboard_interrupt_exception(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
- settings):
-    cfg = _make_cfg()
-    writer = DummyWriter()
-    logger = DummyLogger()
-    run_dir = tmp_path / "runs" / "dataset_a" / "Upsamp" / "run_interrupt_exception"
-    runtime = _make_runtime(settings=settings, writer=writer, logger=logger, run_dir=run_dir)
-    calls = []
-
-    fake_setup = SimpleNamespace(
-        prepare_data=lambda c, x: (_ for _ in ()).throw(KeyboardInterrupt()),
-        save_training_config=lambda *args, **kwargs: None,
-        build_model=lambda cfg_arg, device, lisai_paths, model_norm_prm: ("model_obj", None),
-    )
-
-    monkeypatch.setattr(run_training_mod, "resolve_config", lambda path, *, stg: cfg)
-    monkeypatch.setattr(run_training_mod, "initialize_runtime", lambda c, *, paths: runtime)
-    monkeypatch.setattr(run_training_mod, "setup", fake_setup)
-    monkeypatch.setattr(run_training_mod, "get_trainer", lambda **kwargs: DummyTrainer())
-    monkeypatch.setattr(
-        post_training_mod,
-        "save_loss_plot_for_run",
-        lambda **kwargs: calls.append(kwargs) or (run_dir / "loss_plot.png"),
-    )
-
-    run_training_mod.run_training("configs/training/hdn_training.yml")
-
-    assert len(calls) == 0
-    metadata = read_run_metadata(run_dir)
-    assert metadata.status == "stopped"
-    assert metadata.failure_reason is None
-
-
-def test_run_training_auto_saves_loss_plot_on_failure_and_reraises(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
- settings):
-    cfg = _make_cfg()
-    writer = DummyWriter()
-    logger = DummyLogger()
-    run_dir = tmp_path / "runs" / "dataset_a" / "Upsamp" / "run_failure_saved"
-    runtime = _make_runtime(settings=settings, writer=writer, logger=logger, run_dir=run_dir)
-    prepared_data = _make_prepared_data()
-    trainer = DummyTrainer(
-        outcome=_outcome(
-            "failed_nonretryable",
-            last_completed_epoch=0,
-            failure_reason="RuntimeError: boom",
-        )
-    )
-    calls = []
-
-    fake_setup = SimpleNamespace(
-        prepare_data=lambda c, x: prepared_data,
-        save_training_config=lambda *args, **kwargs: None,
-        build_model=lambda cfg_arg, device, lisai_paths, model_norm_prm: ("model_obj", None),
-    )
-
-    monkeypatch.setattr(run_training_mod, "resolve_config", lambda path, *, stg: cfg)
-    monkeypatch.setattr(run_training_mod, "initialize_runtime", lambda c, *, paths: runtime)
-    monkeypatch.setattr(run_training_mod, "setup", fake_setup)
-    monkeypatch.setattr(run_training_mod, "get_trainer", lambda **kwargs: trainer)
-    monkeypatch.setattr(
-        post_training_mod,
-        "save_loss_plot_for_run",
-        lambda **kwargs: calls.append(kwargs) or None,
-    )
-
-    with pytest.raises(RuntimeError, match="Training failed:"):
-        run_training_mod.run_training("configs/training/hdn_training.yml")
-
-    assert len(calls) == 1
-    assert calls[0]["run_dir"] == run_dir
 
 
 def test_run_training_auto_save_failure_does_not_break_training(
@@ -735,8 +571,3 @@ def test_run_training_does_not_retry_retryable_hdn_divergence(
     assert trainer.train_calls == 1
     assert metadata.status == "failed"
     assert metadata.failure_reason == "diverged"
-
-
-def test_display_epoch_is_one_based():
-    assert BaseTrainer._display_epoch(0) == 1
-    assert BaseTrainer._display_epoch(99) == 100

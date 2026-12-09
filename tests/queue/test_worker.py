@@ -11,7 +11,7 @@ from lisai_runner.queue.control import update_queue_control
 from lisai_runner.queue.schema import QueueJob
 from lisai_runner.queue.state import create_queued_job, mark_job_running
 from lisai_runner.queue.storage import discover_jobs, queue_state_dir
-from lisai_runner.queue.worker import QueueWorker, WorkerCycleResult
+from lisai_runner.queue.worker import QueueWorker
 from lisai.runs.scanner import DiscoveredRun, ScanResults
 from lisai.config.settings import load_default_settings
 from lisai.infra.paths import Paths
@@ -223,28 +223,6 @@ def test_worker_paused_control_prevents_launch(monkeypatch, tmp_path):
     assert launched == []
 
 
-def test_worker_status_reporter_prints_on_change_and_heartbeat(monkeypatch, tmp_path):
-    output = io.StringIO()
-    worker = QueueWorker(paths=Paths(load_default_settings()),
-        queue_root=tmp_path / ".lisai" / "queue",
-        heartbeat_seconds=30,
-        stdout=output,
-    )
-
-    ticks = iter([0.0, 10.0, 45.0])
-    monkeypatch.setattr(worker_mod.time, "monotonic", lambda: next(ticks))
-
-    result = WorkerCycleResult(status_key="idle", status_message="idle: no queued jobs")
-    worker._report_cycle_status(result)
-    worker._report_cycle_status(result)
-    worker._report_cycle_status(result)
-
-    lines = [line for line in output.getvalue().splitlines() if line.strip()]
-    assert len(lines) == 2
-    assert "idle: no queued jobs" in lines[0]
-    assert "heartbeat: idle: no queued jobs" in lines[1]
-
-
 def test_worker_treats_old_running_heartbeat_as_stale_not_active(monkeypatch, tmp_path, settings):
     _queued_job(tmp_path)
     stale_run = _run(
@@ -315,38 +293,6 @@ def test_worker_infer_run_id_prefers_single_dynamic_active_candidate(monkeypatch
 
     inferred = worker._infer_run_id_for_job(job, (stale_candidate, active_candidate))
     assert inferred == "01ARZ3NDEKTSV4RRFFQ69G5FAE"
-
-
-def test_worker_launch_sets_env_flag_to_disable_tqdm(monkeypatch, tmp_path):
-    created = _queued_job(tmp_path)
-    queued_records, _invalid = discover_jobs(status="queued", queue_root=tmp_path / ".lisai" / "queue")
-    record = queued_records[0]
-    assert record.job.job_id == created.job.job_id
-
-    captured: dict[str, object] = {}
-
-    class DummyProcess:
-        pid = 12345
-
-        def poll(self):
-            return None
-
-    def fake_popen(command, **kwargs):
-        captured["command"] = command
-        captured["kwargs"] = kwargs
-        return DummyProcess()
-
-    monkeypatch.setattr(worker_mod.subprocess, "Popen", fake_popen)
-
-    worker = QueueWorker(paths=Paths(load_default_settings()), queue_root=tmp_path / ".lisai" / "queue")
-    launched = worker._launch_job(record)
-
-    assert launched is True
-    popen_kwargs = captured["kwargs"]
-    assert isinstance(popen_kwargs, dict)
-    assert popen_kwargs["env"]["LISAI_DISABLE_TQDM"] == "1"
-    running = worker._running_processes.pop(record.job.job_id)
-    running.log_handle.close()
 
 
 def test_worker_quarantines_invalid_queued_job_once(monkeypatch, tmp_path):

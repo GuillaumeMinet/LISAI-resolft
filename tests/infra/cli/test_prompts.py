@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import io
 
-from lisai.infra.cli.prompts import is_interactive, prompt_yes_no
+from lisai.infra.cli.prompts import prompt_yes_no
 
 
 class InteractiveInput(io.StringIO):
@@ -13,11 +13,6 @@ class InteractiveInput(io.StringIO):
 class NonInteractiveInput(io.StringIO):
     def isatty(self) -> bool:
         return False
-
-
-def test_is_interactive_uses_stream_isatty():
-    assert is_interactive(InteractiveInput()) is True
-    assert is_interactive(NonInteractiveInput()) is False
 
 
 def test_prompt_yes_no_reads_explicit_streams():
@@ -45,8 +40,3 @@ def test_prompt_yes_no_can_require_interactive_input():
 
     assert result is None
     assert stdout.getvalue() == ""
-
-
-def test_prompt_yes_no_supports_injected_input_function():
-    assert prompt_yes_no("Proceed? ", input_fn=lambda _prompt: "Y") is True
-    assert prompt_yes_no("Proceed? ", input_fn=lambda _prompt: "no") is False

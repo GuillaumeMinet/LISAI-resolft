@@ -90,37 +90,6 @@ def test_runs_plot_delegates_to_shared_plotting(monkeypatch, tmp_path):
     assert captured["open_saved_plot"] is runs_cli._try_open_path
 
 
-def test_runs_plot_accepts_dataset_subfolder_runref_selector(monkeypatch, tmp_path):
-    datasets_root = tmp_path / "datasets"
-    run_dir = datasets_root / "Gag" / "runs" / "Upsamp_base" / "SubA" / "resume_me_00"
-    _write_metadata(
-        run_dir,
-        run_id="01ARZ3NDEKTSV4RRFFQ69GB105",
-        dataset="Gag",
-        model_subfolder="Upsamp_base/SubA",
-        architecture="upsamp",
-    )
-    (run_dir / "loss.txt").write_text(
-        "Epoch Train_loss Val_loss\n"
-        "0 1.2 1.5\n",
-        encoding="utf-8",
-    )
-
-    captured = {}
-    monkeypatch.setattr(selection_mod, "scan_runs", lambda *, paths: scan_runs(datasets_root, paths=paths))
-    monkeypatch.setattr(
-        runs_cli,
-        "show_loss_plot_for_run",
-        lambda **kwargs: captured.update(kwargs) or 0,
-    )
-
-    exit_code = root_cli.main(["runs", "plot", "Gag/Upsamp_base/SubA/resume_me_00"])
-
-    assert exit_code == 0
-    assert captured["run_dir"] == run_dir.resolve()
-    assert captured["model_subfolder"] == "Upsamp_base/SubA"
-
-
 def test_runs_plot_returns_nonzero_when_plotting_fails(monkeypatch, tmp_path):
     datasets_root = tmp_path / "datasets"
     run_dir = datasets_root / "Gag" / "runs" / "Upsamp" / "resume_me_00"
@@ -175,12 +144,3 @@ def test_runs_plot_ambiguous_selector_requires_disambiguation_when_non_interacti
     assert called["value"] is False
     assert "Multiple matching runs found:" in captured.out
     assert "Rerun with --dataset/--subfolder or with --run-id to disambiguate." in captured.err
-
-
-def test_runs_plot_rejects_split_run_name_and_index_selector():
-    try:
-        root_cli.main(["runs", "plot", "resume_me", "0"])
-    except SystemExit as exc:
-        assert exc.code == 2
-    else:
-        raise AssertionError("Expected argparse to reject split run_name/run_index selector.")

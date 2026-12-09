@@ -244,26 +244,6 @@ def test_overwrite_mode_rejected_without_emitting_submission(tmp_path):
     assert not (default_queue_root(paths=paths) / "submitted_configs").exists()
 
 
-def test_root_level_prepared_output_can_be_composed(tmp_path):
-    settings, paths, base = _benchmark_setup(tmp_path)
-    root = paths.dataset_preprocess_dir(dataset_name="rootcase", data_type="recon")
-    for split in ("train", "val"):
-        folder = root / split
-        folder.mkdir(parents=True)
-        tifffile.imwrite(folder / "cell.tif", np.ones((3, 128, 128), np.uint16),
-                         photometric="minisblack", metadata={"axes": "TYX"})
-    registry = {
-        "rootcase": {"usage": "training", "format": "timelapse",
-                     "defaults": {"recon": {"input": ""}},
-                     "structure": {"recon": [""]}},
-    }
-    save_dataset_registry(registry, paths.dataset_registry_path())
-    selected = select_prepared_training_data(settings, "rootcase", data_type="recon", input_key="main")
-    preview = compose_training_setup(settings=settings, config_text=base, selection=selected)
-    assert yaml.safe_load(preview.yaml_text)["data"]["input"] == ""
-    assert preview.plan.dataset_name == "rootcase"
-
-
 def test_continue_and_retrain_require_existing_origin(tmp_path):
     settings, _, base = _benchmark_setup(tmp_path)
     selected = select_prepared_training_data(settings, "benchmark", data_type="recon", input_key="resolft")

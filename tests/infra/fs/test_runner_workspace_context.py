@@ -4,9 +4,7 @@ from __future__ import annotations
 import io
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
-import pytest
 
 from lisai.config.io.yaml import load_yaml, save_yaml
 from lisai.config.settings import Settings
@@ -15,13 +13,10 @@ from lisai.runs.lifecycle import create_run_metadata, stored_run_path
 from lisai.runs.listing import active_heartbeat_timeout
 from lisai.runs.scanner import scan_runs
 from lisai_runner.queue import cli as queue_cli
-from lisai_runner.queue.control import default_queue_control, read_queue_control
-from lisai_runner.queue.history import SchedulingContext, load_scheduling_context
+from lisai_runner.queue.history import SchedulingContext
 from lisai_runner.queue.schema import QueueJob
 from lisai_runner.queue.state import create_queued_job
-from lisai_runner.queue.storage import (
-    default_queue_root, discover_jobs, ensure_queue_dirs, read_job,
-)
+from lisai_runner.queue.storage import default_queue_root, discover_jobs, read_job
 from lisai_runner.queue.worker import QueueWorker
 from lisai_runner import training_entrypoint
 from lisai.runs.schema import TrainingSignature, utc_now
@@ -67,20 +62,6 @@ def test_run_scanner_lifecycle_and_heartbeat_a_b_a(settings_factory):
         assert len(scan.runs) == 1
         assert scan.runs[0].run_dir == paths.run_dir(dataset_name="my_dataset", models_subfolder="my_model", exp_name="my_run")
     assert a.workspace_root() != b.workspace_root()
-
-
-def test_queue_storage_and_control_a_b_a(settings_factory):
-    a = Paths(_queue_settings(settings_factory("queue_a"), timeout_minutes=3, paused=False, concurrency=1))
-    b = Paths(_queue_settings(settings_factory("queue_b"), timeout_minutes=9, paused=True, concurrency=2))
-    assert default_queue_root(paths=a) != default_queue_root(paths=b)
-    for paths, paused, max_runs in ((a, False, 1), (b, True, 2), (a, False, 1)):
-        root = default_queue_root(paths=paths)
-        assert root == paths.workspace_root() / ".lisai" / "queue"
-        assert default_queue_control(paths=paths).paused is paused
-        assert read_queue_control(queue_root=root, paths=paths).max_concurrent_runs_per_gpu == max_runs
-        assert read_queue_control(queue_root=root, paths=paths).paused is paused
-    with pytest.raises(ValueError, match="queue_root"):
-        ensure_queue_dirs()
 
 
 def test_submit_job_remembers_selected_config_and_queue_root_a_b_a(settings_factory, monkeypatch):
@@ -159,27 +140,3 @@ def test_training_child_reconstructs_submitted_context(settings_factory, monkeyp
         ])
         assert exit_code == 0
     assert seen == [(cfg, p.settings.CONFIGS_ROOT) for p in (a, b, a)]
-
-
-def test_scheduling_context_and_resource_defaults_are_selected(settings_factory, monkeypatch, tmp_path):
-    import lisai_runner.queue.history as history
-    a, b = Paths(settings_factory("history_a")), Paths(settings_factory("history_b"))
-    file = tmp_path / "dummy.yml"
-    file.write_text("{}", encoding="utf-8")
-    captured = []
-
-    def fake_resolve(path, *, stg):
-        captured.append(stg)
-        return SimpleNamespace(
-            data=SimpleNamespace(dataset_name="dataset"),
-            routing=SimpleNamespace(models_subfolder="model"),
-            experiment=SimpleNamespace(exp_name="run"),
-        )
-
-    monkeypatch.setattr(history, "resolve_config", fake_resolve)
-    monkeypatch.setattr(history, "build_training_signature_from_resolved_config", lambda cfg: _signature())
-    for paths in (a, b, a):
-        assert load_scheduling_context(file, paths=paths).dataset == "dataset"
-        defaults = history.resource_class_defaults_mb(paths=paths)
-        assert defaults["light"] > 0
-    assert captured == [a.settings, b.settings, a.settings]

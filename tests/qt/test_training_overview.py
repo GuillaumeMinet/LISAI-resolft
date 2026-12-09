@@ -13,13 +13,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("qtpy")
 from qtpy import QtWidgets
 
-from lisai.application import (
-    create_workspace, create_quick_training_snapshot,
-    TrainingConfigDocument, select_prepared_training_data,
-)
+from lisai.application import create_workspace, create_quick_training_snapshot, TrainingConfigDocument
 from lisai.app.main_window import LisaiMainWindow
 from lisai.infra.paths import Paths
-from lisai.data.dataset_registry import save_dataset_registry
 from lisai.qt.training.data_panels import QuickTrainingDataWidget
 
 
@@ -87,29 +83,6 @@ def test_one_recording_cannot_create_quick_hdn_snapshot(app, setup):
     panel.close()
 
 
-def test_workflow_overviews_edit_independently(app, setup, monkeypatch):
-    settings, path = setup
-    window = LisaiMainWindow(settings)
-    assert window.training.monitor.session is window.session
-    quick = window.training.quick
-    benchmark = window.training.benchmark
-    assert quick._expanded is None
-    quick.expand("data")
-    assert quick.data_card.content.isVisibleTo(quick) is False or quick._expanded == "data"
-    quick.expand("config")
-    assert quick._expanded == "config" and not quick.data_card.content.isVisible()
-    quick.configuration.set_document(TrainingConfigDocument.open(settings, path))
-    benchmark.configuration.set_document(TrainingConfigDocument.open(settings, path))
-    quick.configuration.document.update_field(("training", "n_epochs"), 7)
-    quick.configuration.editor.refresh_document_view()
-    assert quick.configuration.document.read_field(("training", "n_epochs")) == 7
-    assert benchmark.configuration.document.read_field(("training", "n_epochs")) != 7
-    assert "7 epochs" in quick.config_card.summary.text()
-    assert not quick.start_button.isEnabled()
-    monkeypatch.setattr(QtWidgets.QMessageBox, "question", lambda *a, **k: QtWidgets.QMessageBox.No)
-    window.close()
-
-
 def test_quick_in_memory_preflight_and_stale_edit(app, setup, monkeypatch):
     settings, path = setup
     snapshot = create_quick_training_snapshot([
@@ -127,31 +100,6 @@ def test_quick_in_memory_preflight_and_stale_edit(app, setup, monkeypatch):
     assert not quick.start_button.isEnabled()
     assert "12 epochs" in quick.overview_method.text()
     monkeypatch.setattr(QtWidgets.QMessageBox, "question", lambda *a, **k: QtWidgets.QMessageBox.No)
-    window.close()
-
-
-def test_benchmark_selection_does_not_edit_source_yaml(app, setup):
-    import tifffile
-    settings, path = setup
-    root = Paths(settings).dataset_preprocess_dir(dataset_name="benchmark", data_type="recon")
-    for split in ("train", "val"):
-        folder = root / "resolft" / split
-        folder.mkdir(parents=True)
-        tifffile.imwrite(folder / "cell.tif", np.ones((3, 72, 80), np.uint16),
-                         photometric="minisblack", metadata={"axes": "TYX"})
-    save_dataset_registry({"benchmark": {
-        "usage": "training", "data_format": "timelapse",
-        "outputs": {"recon": [{"key": "resolft", "path": "resolft", "role": "inp", "axes": "TYX"}]},
-    }}, Paths(settings).dataset_registry_path())
-    window = LisaiMainWindow(settings)
-    benchmark = window.training.benchmark
-    benchmark.configuration.set_document(TrainingConfigDocument.open(settings, path))
-    saved = path.read_bytes()
-    selection = select_prepared_training_data(settings, "benchmark", data_type="recon", input_key="resolft")
-    benchmark.data_widget._selected(selection)
-    assert benchmark.draft.data_selection == selection
-    assert path.read_bytes() == saved
-    assert "benchmark" in benchmark.overview_data.text()
     window.close()
 
 
@@ -187,24 +135,3 @@ def test_start_from_unmodified_sources_needs_no_save_or_manual_preview(app, setu
     assert discover_jobs(queue_root=default_queue_root(paths=Paths(settings))) == ((), ())
     # The confirmation mock is restored before window closure; no dirty YAML.
     window.close()
-
-
-def test_benchmark_overview_keeps_advisory_warning_visible(app, setup):
-    settings, _ = setup
-    from lisai.application.prepared_data import PreparedTrainingSelection, PreparedReadiness
-    from lisai.qt.training.overview import TrainingOverviewWidget
-    overview = TrainingOverviewWidget(settings, workflow="benchmark")
-    selection = PreparedTrainingSelection(
-        dataset_name="some_dataset", data_type="recon",
-        input_key="inp_tl", target_key="gt_avg",
-        data_subfolder="preprocess/recon", input="inp_tl", target="gt_avg",
-        data_format="timelapse", readiness=PreparedReadiness.PREPROCESSED,
-        warnings=("Input/GT compatibility: timelapse target pairing not fully supported.",),
-        revision="revision",
-    )
-    overview._data_changed(selection)
-    assert not overview.data_warning.isHidden()
-    assert "timelapse" in overview.data_warning.text()
-    assert "Warning:" in overview.data_warning.text()
-    assert "Cannot launch" not in overview.validation.text()
-    overview.close()

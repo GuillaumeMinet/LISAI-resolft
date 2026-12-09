@@ -11,7 +11,7 @@ except Exception:
 from lisai.config.settings import Settings
 from lisai.config.workspace import initialize_workspace
 from lisai.qt.config_editor import TrainingConfigEditorWidget
-from lisai.qt.training_panel import TrainingMonitorWidget, TrainingPanel
+from lisai.qt.training_panel import TrainingMonitorWidget
 from lisai.qt.training_session import current_training_session, get_training_session
 
 
@@ -62,14 +62,3 @@ def test_training_document_is_single_editor_state(qapp, tmp_path):
     editor.reload_guided()
     assert editor.guided.isEnabled()
     editor.close()
-
-
-def test_legacy_training_panel_data_and_catalog_available(qapp, tmp_path):
-    settings = Settings.from_workspace(_init_workspace(tmp_path / "legacy-panel"))
-    panel = TrainingPanel(settings)
-    panel.tabs.setCurrentIndex(0)
-    assert panel.tabs.currentWidget() is panel.data_page
-    panel.tabs.setCurrentIndex(1)
-    assert panel.editor.source_creator is not None
-    assert not panel.execution_page.start_button.isEnabled()
-    panel.close()

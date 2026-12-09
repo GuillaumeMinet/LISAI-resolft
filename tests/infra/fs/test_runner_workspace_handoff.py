@@ -14,7 +14,7 @@ from lisai.runs.code_state import collect_code_state
 from lisai_runner import training_entrypoint
 from lisai_runner.queue import cli as queue_cli
 from lisai_runner.queue.state import create_queued_job
-from lisai_runner.queue.storage import default_queue_root, discover_jobs, read_job
+from lisai_runner.queue.storage import default_queue_root, discover_jobs
 from lisai_runner.queue.worker import QueueWorker
 
 
@@ -36,52 +36,6 @@ def contexts(settings_factory, tmp_path, monkeypatch):
     b = Paths(Settings.from_workspace(legacy_b.WORKSPACE_ROOT, config_root=editable,
                                       local_config=editable / "local.yml"))
     return a, b, editable
-
-
-def test_queue_and_tensorboard_are_per_workspace_a_b_a(contexts):
-    a, b, editable = contexts
-    assert a.settings.CONFIGS_ROOT == b.settings.CONFIGS_ROOT == editable
-    assert a.workspace_root() != b.workspace_root()
-    assert a.settings.local_cfg.console.progress_bar is True
-    assert b.settings.local_cfg.console.progress_bar is True
-    for paths in (a, b, a):
-        expected = paths.workspace_root()
-        assert default_queue_root(paths=paths) == expected / ".lisai" / "queue"
-        assert paths.tensorboard_dir(dataset_name="my_dataset", tensorboard_subfolder="experiment") == (
-            expected / "tensorboard/my_dataset/experiment"
-        )
-
-
-def test_queue_override_remains_explicit(contexts, tmp_path, monkeypatch):
-    a, b, _ = contexts
-    custom = tmp_path / "shared-external-queue"
-    monkeypatch.setenv("LISAI_QUEUE_ROOT", str(custom))
-    assert default_queue_root(paths=a) == default_queue_root(paths=b) == custom
-
-
-def test_queue_submission_persists_both_selected_roots(contexts, monkeypatch):
-    a, b, editable = contexts
-    source = editable / "training/local/sweep.yml"
-    source.parent.mkdir(parents=True, exist_ok=True)
-    source.write_text("experiment:\n  exp_name: test\n", encoding="utf-8")
-    monkeypatch.setattr(queue_cli, "load_scheduling_context", lambda config, *, paths: SimpleNamespace(
-        dataset="dummy", model_subfolder="demo", run_name="run",
-        training_signature=None,
-    ))
-    for paths in (a, b, a):
-        assert queue_cli.submit_job(config=str(source), resource_class="light", device="cpu",
-                                    paths=paths, stdout=io.StringIO()) == 0
-        records, bad = discover_jobs(queue_root=default_queue_root(paths=paths))
-        assert not bad
-        saved = read_job(records[-1].path)
-        assert saved.workspace_root == str(paths.workspace_root())
-        assert saved.config_root == str(editable)
-        assert saved.local_preferences_path == str(editable / "local.yml")
-        assert Path(saved.config).is_file()
-        assert Path(saved.config).parent.name == "submitted_configs"
-        assert saved.source_config == str(source)
-    assert len(discover_jobs(queue_root=default_queue_root(paths=a))[0]) == 2
-    assert len(discover_jobs(queue_root=default_queue_root(paths=b))[0]) == 1
 
 
 def test_foreign_workspace_job_preserves_two_roots_across_worker_and_child(

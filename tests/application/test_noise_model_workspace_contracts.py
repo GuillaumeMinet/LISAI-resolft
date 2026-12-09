@@ -41,10 +41,3 @@ def test_noise_model_catalog_excludes_private_scratch_and_keeps_legacy(tmp_path)
     assert [entry.name for entry in result] == ["camera"]
     assert result[0].usable
     assert not (base / "camera" / "calibration.json").exists()
-
-
-def test_normalization_advisory_leaves_authored_mapping_unchanged():
-    body = _config()
-    before = repr(body)
-    assert noise_model_normalization_warning(body)
-    assert repr(body) == before

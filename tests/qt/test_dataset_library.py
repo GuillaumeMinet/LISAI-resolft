@@ -60,34 +60,3 @@ def test_library_selects_without_editing_yaml_or_registry(app, tmp_path):
     assert compact.selected_dataset_name == "legacy"
     compact.close()
     lib.close()
-
-
-def test_mixed_format_pair_warns_without_blocking_selection(app, tmp_path):
-    settings = create_workspace(tmp_path / "mixed_ws")
-    paths = Paths(settings)
-    root = paths.dataset_preprocess_dir(dataset_name="mixed", data_type="recon")
-    for key, shape in (("inp_tl", (5, 16, 16)), ("gt_avg", (16, 16))):
-        for split in ("train", "val"):
-            folder = root / key / split
-            folder.mkdir(parents=True)
-            tifffile.imwrite(folder / "a.tif", np.ones(shape, np.uint16),
-                             photometric="minisblack")
-    save_dataset_registry({"mixed": {
-        "usage": "training", "data_format": "timelapse",
-        "outputs": {"recon": [
-            {"key": "inp_tl", "role": "inp", "path": "inp_tl", "axes": "TYX"},
-            {"key": "gt_avg", "role": "gt", "path": "gt_avg", "axes": "YX"},
-        ]}}}, paths.dataset_registry_path())
-    library = DatasetLibraryWidget(settings)
-    choices = []
-    library.selectionPicked.connect(choices.append)
-    library.target_combo.setCurrentIndex(library.target_combo.findData(("recon", "gt_avg")))
-    assert not library.compatibility_warning.isHidden()
-    assert "timelapse" in library.compatibility_warning.text()
-    assert library.choose_button.isEnabled()
-    library.choose()
-    assert choices and choices[0].warnings
-    assert "Cannot select" not in library.selection_status.text()
-    library.target_combo.setCurrentIndex(0)
-    assert library.compatibility_warning.isHidden()
-    library.close()

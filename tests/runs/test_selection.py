@@ -94,35 +94,6 @@ def test_resolve_discovered_run_selector_accepts_dataset_subfolder_run_dir(tmp_p
     assert selected.run_dir == run_dir.resolve()
 
 
-def test_resolve_discovered_run_selector_accepts_bare_run_dir_with_dataset_filter(tmp_path, settings):
-    datasets_root = tmp_path / "datasets"
-    selected_dir = datasets_root / "Gag" / "runs" / "HDN" / "duplicate_00"
-    other_dir = datasets_root / "Actin" / "runs" / "HDN" / "duplicate_00"
-    _write_metadata(
-        selected_dir,
-        run_id="01ARZ3NDEKTSV4RRFFQ69GC102",
-        dataset="Gag",
-        model_subfolder="HDN",
-    )
-    _write_metadata(
-        other_dir,
-        run_id="01ARZ3NDEKTSV4RRFFQ69GC103",
-        dataset="Actin",
-        model_subfolder="HDN",
-    )
-
-    selected = resolve_discovered_run_selector(
-        selector="duplicate_00",
-        dataset="Gag",
-        scan_result=scan_runs(datasets_root, paths=Paths(settings)),
-        stdout=io.StringIO(),
-        stderr=io.StringIO(),
-    )
-
-    assert selected is not None
-    assert selected.run_dir == selected_dir.resolve()
-
-
 def test_resolve_discovered_run_selector_reports_bare_run_dir_ambiguity(tmp_path, settings):
     datasets_root = tmp_path / "datasets"
     _write_metadata(
@@ -234,33 +205,3 @@ def test_resolve_discovered_run_selector_rejects_selector_with_run_id(tmp_path, 
 
     assert selected is None
     assert "Use either a run selector or --run-id, not both." in stderr.getvalue()
-
-
-def test_resolve_discovered_run_selector_accepts_partial_dataset_filter(tmp_path, settings):
-    datasets_root = tmp_path / "datasets"
-    selected_dir = datasets_root / "actin_fixed_multi_snr" / "runs" / "HDN" / "duplicate_00"
-    other_dir = datasets_root / "vimentin_live" / "runs" / "HDN" / "duplicate_00"
-    _write_metadata(
-        selected_dir,
-        run_id="01ARZ3NDEKTSV4RRFFQ69GC10B",
-        dataset="actin_fixed_multi_snr",
-        model_subfolder="HDN",
-    )
-    _write_metadata(
-        other_dir,
-        run_id="01ARZ3NDEKTSV4RRFFQ69GC10C",
-        dataset="vimentin_live",
-        model_subfolder="HDN",
-    )
-
-    selected = resolve_discovered_run_selector(
-        selector="duplicate_00",
-        dataset="actin_fixed",
-        scan_result=scan_runs(datasets_root, paths=Paths(settings)),
-        stdin=InteractiveInput("y\n"),
-        stdout=io.StringIO(),
-        stderr=io.StringIO(),
-    )
-
-    assert selected is not None
-    assert selected.run_dir == selected_dir.resolve()

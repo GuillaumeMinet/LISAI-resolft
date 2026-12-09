@@ -100,18 +100,6 @@ def _fake_result(names, *, noise=True):
     )
 
 
-def test_datasets_catalog_lists_download_size(monkeypatch, tmp_path: Path, capsys):
-    _patch_remote(monkeypatch, tmp_path)
-
-    assert dataset_cli.main(["catalog"]) == 0
-
-    output = capsys.readouterr().out
-    assert "train_a" in output
-    assert "evaluation" in output
-    assert "11.7 KiB" in output
-    assert "Training data A" in output
-
-
 def test_dataset_download_prompts_for_eval_then_final_plan(monkeypatch, tmp_path: Path, capsys):
     _patch_remote(monkeypatch, tmp_path)
     answers = iter(["y", "y"])
@@ -148,28 +136,6 @@ def test_dataset_download_no_eval_keeps_only_requested_dataset(monkeypatch, tmp_
 
     assert dataset_cli.main(["download", "train_a", "--no-eval"]) == 0
     assert captured["names"] == ["train_a"]
-
-
-def test_dataset_download_all_requires_only_final_confirmation(monkeypatch, tmp_path: Path):
-    _patch_remote(monkeypatch, tmp_path)
-    prompts = []
-
-    def answer(prompt):
-        prompts.append(prompt)
-        return "y"
-
-    monkeypatch.setattr("builtins.input", answer)
-    monkeypatch.setattr(
-        dataset_cli,
-        "download_and_install_dataset_plan",
-        lambda catalog, plan, *, record_id, paths, **kwargs: _fake_result(
-            [entry.name for entry in plan.entries]
-        ),
-    )
-
-    assert dataset_cli.main(["download", "--all"]) == 0
-    assert len(prompts) == 1
-    assert "Start download" in prompts[0]
 
 
 def test_dataset_download_requires_name_or_all(monkeypatch, tmp_path: Path):

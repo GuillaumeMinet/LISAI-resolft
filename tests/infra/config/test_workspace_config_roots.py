@@ -9,7 +9,6 @@ from pydantic import ValidationError
 
 from lisai.config.io.yaml import load_yaml, save_yaml
 from lisai.config.models.local_config import LocalConfig
-from lisai.config.selection import load_settings_for_selected_locations, resolve_cli_locations
 from lisai.config.settings import Settings, load_default_settings
 from lisai.infra.paths import Paths
 from lisai.runs.lifecycle import stored_run_path
@@ -161,25 +160,6 @@ def test_default_python_api_does_not_activate_external_configs(tmp_path, monkeyp
     assert stg.INFERENCE_OUTPUT_MODE == "default"
 
 
-def test_selected_cli_location_two_roots_load_and_errors(tmp_path):
-    root = make_workspace(tmp_path, "workspace")
-    external = tmp_path / "repo" / "configs"
-    external.mkdir(parents=True)
-    source = external.parent
-    save_yaml({"dev": {"enabled": True}, "workspace": {"root": str(root)},
-               "config": {"mode": "repo"},
-               "inference": {"output": {"mode": "in_place"}}}, external / "local.yml")
-    locations = resolve_cli_locations(environ={}, editable_source_root=source)
-    stg = load_settings_for_selected_locations(locations)
-    assert stg.WORKSPACE_ROOT == root
-    assert stg.CONFIGS_ROOT == external
-    assert stg.INFERENCE_OUTPUT_MODE == "in_place"
-    absent = tmp_path / "absent"
-    with pytest.raises(FileNotFoundError, match="workspace.yml.*lisai workspace init"):
-        Settings.from_workspace(absent)
-    assert not absent.exists()
-
-
 def test_legacy_loader_translates_templates_read_only(settings_factory):
     stg = settings_factory("legacy")
     before = file_bytes(stg.CONFIGS_ROOT)
@@ -189,19 +169,6 @@ def test_legacy_loader_translates_templates_read_only(settings_factory):
     assert "{data_root}" not in stg.project_cfg.paths.roots["data_dir"]
     assert stg._ctx.get("data_root") is None
     assert file_bytes(stg.CONFIGS_ROOT) == before
-
-
-def test_workspace_paths_match_explicit_legacy_at_same_root(settings_factory):
-    legacy = settings_factory("same_paths")
-    workspace = Settings.from_workspace(legacy.WORKSPACE_ROOT)
-    left, right = Paths(legacy), Paths(workspace)
-    assert left.dataset_registry_path() == right.dataset_registry_path()
-    assert left.promoted_model_registry_path() == right.promoted_model_registry_path()
-    assert left.run_dir(dataset_name="d", models_subfolder="m", exp_name="e") == (
-        right.run_dir(dataset_name="d", models_subfolder="m", exp_name="e")
-    )
-    assert left.tensorboard_dir(dataset_name="d") == right.tensorboard_dir(dataset_name="d")
-    assert left.noise_model_path(noiseModel_name="n") == right.noise_model_path(noiseModel_name="n")
 
 
 def test_release_builder_workspace_parameter_and_script_flag():

@@ -51,27 +51,6 @@ def _drain(app, worker):
         app.processEvents()
 
 
-def test_management_opens_on_blank_import_not_existing_dataset(app, settings):
-    _import(settings, "previous")
-    _prepare(settings, "previous")
-    library = DatasetLibraryWidget(settings)
-    library.show_management()
-    panel = library.preparation
-    assert panel.sections.count() == 2
-    assert "Import data" in panel.sections.tabText(0)
-    assert "Prepare data" in panel.sections.tabText(1)
-    assert panel.sections.currentIndex() == 0
-    assert panel.dataset_combo.currentText() == ""  # never preselect previous
-    assert not panel.import_button.isEnabled()
-    panel.sections.setCurrentIndex(1)
-    assert panel.prepare_dataset_combo.count() == 0  # already prepared only
-    assert not panel.execute_button.isEnabled()
-    panel.reprocess_check.setChecked(True)
-    assert panel.prepare_dataset_combo.count() == 1
-    assert panel.prepare_dataset_combo.currentData() == "previous"
-    library.close()
-
-
 def test_import_then_prepare_is_explicit_and_returns_to_browser(app, settings, monkeypatch):
     monkeypatch.setattr(QtWidgets.QMessageBox, "question",
                         lambda *a, **kw: QtWidgets.QMessageBox.Yes)

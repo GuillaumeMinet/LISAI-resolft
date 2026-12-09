@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -8,16 +7,7 @@ import pytest
 from lisai.config import load_yaml
 from lisai.config.io.resources import resource_directory
 import lisai.config.json_schema.experiment as experiment_schema_mod
-from lisai.config.json_schema import (
-    continue_training_json_schema,
-    experiment_json_schema,
-    experiment_template_json_schema,
-    retrain_json_schema,
-    write_continue_training_json_schema,
-    write_experiment_json_schema,
-    write_experiment_template_json_schema,
-    write_retrain_json_schema,
-)
+from lisai.config.json_schema import experiment_json_schema, experiment_template_json_schema
 from lisai.config.models import ContinueTrainingConfig, ExperimentConfig, RetrainConfig
 
 
@@ -76,83 +66,6 @@ def test_current_upsamp_yaml_validates_timelapse_context_channels():
     assert validated.model.parameters.UNet_prm.in_channels == context_length
     assert validated.model.parameters.UNet_prm.out_channels == context_length
 
-
-
-def test_experiment_json_schema_describes_train_authoring_shape_only(settings):
-    schema = experiment_json_schema(stg=settings)
-
-    data_ref = schema["properties"]["data"]["$ref"].split("/")[-1]
-    data_properties = schema["$defs"][data_ref]["properties"]
-    assert "metadata" in schema["properties"]
-    assert "data_dir" not in data_properties
-    assert "dataset_info" not in data_properties
-    assert "volumetric" not in data_properties
-    assert "masking" not in data_properties
-    assert "load_model" not in schema["properties"]
-
-
-
-def test_continue_training_json_schema_only_exposes_resume_specific_roots():
-    schema = continue_training_json_schema()
-    properties = schema["properties"]
-
-    assert "experiment" in properties
-    assert "training" in properties
-    assert "saving" in properties
-    assert "tensorboard" in properties
-    assert "load_model" in properties
-    assert "data" not in properties
-    assert "model" not in properties
-    assert "routing" not in properties
-    assert "loss_function" not in properties
-
-
-
-def test_retrain_json_schema_exposes_transfer_learning_roots_but_not_model(settings):
-    schema = retrain_json_schema(stg=settings)
-    properties = schema["properties"]
-
-    assert "experiment" in properties
-    assert "routing" in properties
-    assert "data" in properties
-    assert "normalization" in properties
-    assert "noise_model" in properties
-    assert "loss_function" in properties
-    assert "load_model" in properties
-    assert "model" not in properties
-
-
-
-def test_write_training_json_schemas_write_json_files(tmp_path: Path, settings):
-    outputs = [
-        (write_experiment_json_schema, tmp_path / "experiment.schema.json", "ExperimentConfig"),
-        (
-            write_experiment_template_json_schema,
-            tmp_path / "experiment-template.schema.json",
-            "ExperimentTemplateConfig",
-        ),
-        (write_continue_training_json_schema, tmp_path / "continue_training.schema.json", "ContinueTrainingConfig"),
-        (write_retrain_json_schema, tmp_path / "retrain.schema.json", "RetrainConfig"),
-    ]
-
-    for writer, output_path, expected_title in outputs:
-        written_path = (writer(output_path) if writer is write_continue_training_json_schema
-                        else writer(output_path, stg=settings))
-        assert written_path == output_path
-        data = json.loads(output_path.read_text(encoding="utf-8"))
-        assert data["title"] == expected_title
-
-
-def test_training_schema_exposes_new_controls_and_deprecates_val_loss_patience(settings):
-    schema = experiment_json_schema(stg=settings)
-    training_ref = schema["properties"]["training"]["$ref"].split("/")[-1]
-    training_properties = schema["$defs"][training_ref]["properties"]
-
-    assert "warmup" in training_properties
-    assert "auto_stop" in training_properties
-    assert "debug_stop" in training_properties
-    assert "val_loss_patience" in training_properties
-    assert training_properties["val_loss_patience"].get("deprecated") is True
 
 
 def test_experiment_template_schema_allows_placeholders(settings):

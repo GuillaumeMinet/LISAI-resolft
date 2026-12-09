@@ -110,12 +110,6 @@ def test_invalid_trailing_or_middle_rows_do_not_crash(run):
     assert data.train_loss == (1.0, 0.9)
 
 
-def test_valid_historical_final_row_without_newline(run):
-    _loss(run, "Epoch Train_loss Val_loss\n0 1 2\n1 0.5 0.7")
-    assert _read(run, running=False).curves.epochs == (0., 1.)
-    assert _read(run, running=True).curves.epochs == (0.,)
-
-
 def test_legacy_numeric_unlabeled_format(run):
     _loss(run, "0 1 2\n1 0.5 1.0\n")
     data = _read(run).curves

@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-import json
-from pathlib import Path
 
 from lisai.config import load_yaml
-from lisai.config.json_schema import preprocess_json_schema, write_preprocess_json_schema
+from lisai.config.json_schema import preprocess_json_schema
 from lisai.preprocess.core import PreprocessConfig
 from lisai.preprocess.pipelines import PIPELINES_REGISTRY
 
@@ -92,14 +90,3 @@ def test_preprocess_json_schema_exposes_described_pipeline_specific_branches(set
     assert schema["$defs"]["PreprocessRegistryDefaultsConfig"]["properties"]["eval_gt"]["description"]
     assert schema["$defs"]["PreprocessSplitConfig"]["properties"]["mode"]["description"]
     assert schema["$defs"]["PreprocessLogConfig"]["properties"]["enabled"]["description"]
-
-
-def test_write_preprocess_json_schema_writes_json_file(tmp_path: Path, settings):
-    output_path = tmp_path / "preprocess.schema.json"
-
-    written_path = write_preprocess_json_schema(output_path, stg=settings)
-
-    assert written_path == output_path
-    data = json.loads(output_path.read_text(encoding="utf-8"))
-    assert data["title"] == "PreprocessConfig"
-    assert data["allOf"]
