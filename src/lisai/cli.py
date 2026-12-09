@@ -25,6 +25,10 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command")
     subparsers.required = True
 
+    doctor = subparsers.add_parser("doctor", help="Inspect Python, PyTorch and CUDA without a workspace.")
+    from lisai_bootstrap import add_doctor_arguments
+    add_doctor_arguments(doctor)
+
     settings_parser = subparsers.add_parser("settings", help="Inspect persistent LISAI selection.")
     settings_commands = settings_parser.add_subparsers(dest="settings_command", required=True)
     settings_commands.add_parser("show", help="Show selected roots and their origins (read-only).")
@@ -68,6 +72,9 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
+    if args.command == "doctor":
+        from lisai.diagnostics import run_doctor
+        return run_doctor(require_cuda=args.require_cuda)
     if args.command in ("workspace", "dev"):
         return _run_setup(args)
     if args.command == "settings" and args.settings_command == "set":

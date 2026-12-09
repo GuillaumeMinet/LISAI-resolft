@@ -97,7 +97,7 @@ def test_training_recordings_validate_axes_without_improcess(qapp):
 
 
 def test_training_document_is_single_editor_state(qapp, tmp_path):
-    """R4-A: raw and guided views update the same toolkit-independent object."""
+    """Raw and guided views update the same toolkit-independent object."""
     from lisai.application import TrainingConfigDocument
 
     settings = Settings.from_workspace(_init_workspace(tmp_path / "doc-ws"))
@@ -124,13 +124,13 @@ def test_training_document_is_single_editor_state(qapp, tmp_path):
 
 
 def test_catalog_draft_and_general_data_widget(qapp, tmp_path):
-    """R4-B components can operate without a host and share the document."""
+    """Reusable components can operate without a host and share the document."""
     import numpy as np
     from lisai.application import TrainingConfigDocument
     from lisai.data.import_training import import_training_dataset
     from lisai.qt.training_data import TrainingDataWidget
 
-    settings = Settings.from_workspace(_init_workspace(tmp_path / "r4b-ws"))
+    settings = Settings.from_workspace(_init_workspace(tmp_path / "catalog-draft-ws"))
     import_training_dataset(
         [np.ones((3, 24, 24), dtype=np.uint16), np.ones((3, 24, 24), dtype=np.uint16)],
         settings=settings, dataset_name="mito", data_format="timelapse",

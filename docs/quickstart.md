@@ -1,28 +1,18 @@
 # LISAI Quick Start
 
-This guide covers the shortest path from clone to a first training or evaluation run.
+This guide covers the shortest path from installation to a first training or evaluation run.
 
 ## Environment
 
-Create one Conda environment from the repo root:
+In a dedicated Python environment:
 
 ```powershell
-conda env create -f environment.cpu.yml
-conda activate lisai-cpu
+python -m pip install "lisai[full]"
+lisai doctor
 ```
 
-or:
-
-```powershell
-conda env create -f environment.cuda.yml
-conda activate lisai-cuda
-```
-
-Install the package in editable mode:
-
-```powershell
-pip install -e . --no-deps
-```
+For GPU acceleration, install compatible CUDA-enabled PyTorch before LISAI.
+See [installation](installation.md) for CPU/GPU, standalone and developer setups.
 
 ## Workspace initialization
 

@@ -277,7 +277,7 @@ class TrainingConfigEditorWidget(QtWidgets.QWidget):
 
     @property
     def clean_text(self) -> str:
-        """R3-compatible read-only view; document owns the saved text."""
+        """Compatibility read-only view; document owns the saved text."""
         return self.document.saved_text or ""
 
     @property

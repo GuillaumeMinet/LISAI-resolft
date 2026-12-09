@@ -10,6 +10,7 @@ from qtpy import QtCore, QtWidgets
 from lisai.application.catalogs import get_installed_model_names, list_usable_training_runs
 from lisai.application.inference import InferenceSelection, resolve_inference_selection
 from lisai.config.settings import Settings
+from lisai.diagnostics import check_compute
 from lisai.qt.compact_section import CompactSection
 from .hdn_options import _HDNOptions, set_form_row_visible
 from lisai.hdn_performance import HDNPerformanceOptions
@@ -52,6 +53,13 @@ class InferenceControlsWidget(QtWidgets.QWidget):
         self._model_section = CompactSection("Model selection", parent=self, expanded=True, independent=True)
         self._quality_section = CompactSection("Inference parameters", parent=self, expanded=True, independent=True)
         self._speed_section = CompactSection("Speed optimization", parent=self, independent=True)
+        # A lightweight availability check only. The CLI doctor performs the
+        # actual CUDA computation; never benchmark or allocate here.
+        self._compute_status = QtWidgets.QLabel(self)
+        self._compute_status.setWordWrap(True)
+        self._compute_status.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+        outer.addWidget(self._compute_status)
+        self.refresh_compute_status()
         for section in (self._model_section, self._quality_section, self._speed_section):
             outer.addWidget(section)
         def form(section):
@@ -416,6 +424,15 @@ class InferenceControlsWidget(QtWidgets.QWidget):
                 speed += f" · batch {values['hdn_batch_size']}"
         self._quality_section.set_summary(quality)
         self._speed_section.set_summary(speed)
+
+    def refresh_compute_status(self):
+        """Refresh the auto-device indicator without executing an inference or test kernel."""
+        status = check_compute()
+        self._compute_status.setText(f"Compute: {status.summary}")
+        self._compute_status.setToolTip(
+            f"{status.detail}\nPyTorch: {status.torch_version or 'unavailable'}"
+            f"\nCUDA runtime: {status.cuda_runtime or 'none'}\nRun lisai doctor for diagnostics."
+        )
 
     def set_running(self, running: bool):
         """Update execution feedback without taking ownership of host execution."""

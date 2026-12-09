@@ -2,6 +2,7 @@
 
 ## Start here
 
+- [Installation and GPU setup](installation.md)
 - [Quick start](quickstart.md) — environment, workspace, dataset and CLI
 - [Standalone application](standalone_app.md) — GUI, remembered workspace, theme and inference
 - [Standalone training](standalone_training.md) — Train and Restore, Develop and Benchmark, Jobs
@@ -30,6 +31,7 @@
 
 ## Development
 
+- [Release procedure](development/release.md)
 - [Tests and verification](development/testing.md)
 - [Future queue/run identity improvement](development/queue_run_identity.md)
 

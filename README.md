@@ -32,28 +32,31 @@ TIFF inputs, while `lisai apply` remains available for CLI inference.
 
 ## Documentation
 
-- [Documentation index](docs/README.md)
-- [Quick start](docs/quickstart.md) and [workspaces](docs/workspaces.md)
-- [Standalone training](docs/standalone_training.md): quick snapshots, benchmark data, Jobs
-- [Inference services](docs/inference_services.md) and [Qt embedding](docs/qt_embedding.md)
-- [Architecture](docs/architecture.md) and [developer tests](docs/development/testing.md)
+- [Documentation index](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/README.md)
+- [Quick start](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/quickstart.md) and [workspaces](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/workspaces.md)
+- [Standalone training](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/standalone_training.md): quick snapshots, benchmark data, Jobs
+- [Inference services](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/inference_services.md) and [Qt embedding](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/qt_embedding.md)
+- [Architecture](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/architecture.md) and [developer tests](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/development/testing.md)
+- [ImSwitch2 / ImProcess host examples](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/host_examples/imswitch2/README.md): Restore and optional experimental Training plugins
 
 ## Getting started
 
 ### Installation
 
-The package declares three dependency sets:
+Install LISAI from PyPI in a Python environment (Python 3.10 or later):
 
 ```bash
-pip install .           # Base: PyTorch inference, workspace/model management and TIFF I/O
-pip install ".[full]"  # Training, preprocessing, evaluation and visualization
-pip install ".[qt]"    # Optional standalone/reusable Qt widgets (also install a Qt binding)
-pip install ".[dev]"   # Development/test tooling
+python -m pip install lisai           # Python API, inference and CLI
+python -m pip install "lisai[qt]"     # Qt host embedding; host supplies Qt binding
+python -m pip install "lisai[full]"   # Training, preprocessing and evaluation
+python -m pip install "lisai[app]"    # Complete standalone GUI (PySide6 included)
 ```
 
-These commands install from a downloaded LISAI source archive or checkout; once released on a package index they become `pip install lisai`, `pip install lisai[full]`, and `pip install lisai[dev]`. The base package, CLI, and HDN/upsampling model constructors no longer require `torchvision`, Matplotlib, Pillow, `scikit-image`, or `scikit-learn`. Those extras are deferred to the specific training, visualization or evaluation operations that need them. Published-weight inference should be validated independently on the intended hardware.
-
-On Windows with an NVIDIA GPU, install a compatible GPU-enabled PyTorch distribution according to the [official PyTorch instructions](https://pytorch.org/get-started/locally/) before installing LISAI. LISAI's metadata does not select a CUDA build; `pip` may otherwise install a CPU-only Torch variant depending on the environment and index. Validate GPU inference and training on the target CUDA environment.
+For standalone use, prefer a dedicated virtual environment and run `lisai-app`.
+For ImProcess, install only `lisai[qt]` in the existing ImSwitch2 environment.
+See the [installation guide](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/installation.md) for GPU setup and protecting
+existing host dependencies. Use `lisai doctor` to check the selected environment;
+`lisai doctor --require-cuda` also fails if GPU computation is unavailable.
 
 For developer/research environments, the repository also supplies Conda definitions:
 
@@ -74,7 +77,7 @@ conda activate lisai-cuda
 Then install the package in editable mode:
 
 ```bash
-pip install -e . --no-deps
+python -m pip install -e ".[dev]"
 ```
 
 The CUDA environment currently pins `pytorch-cuda=12.1`. If your machine uses a different CUDA setup, adjust the PyTorch packages accordingly.
@@ -100,7 +103,7 @@ workspace does not exist, first run `lisai workspace init PATH --core-only`.
 after selection for dataset-aware editor schemas. Ordinary commands have no
 live `--workspace` or `--config-root` overrides.
 Neither imports nor ordinary CLI commands prompt or write configuration.
-See [workspace setup and migration](docs/workspaces.md).
+See [workspace setup and migration](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/workspaces.md).
 
 With the default workspace config, the main data locations are:
 
@@ -153,7 +156,7 @@ Pass `measure_gpu_memory=True` to `predict(..., return_info=True)` to record
 PyTorch peak/allocated/reserved GPU memory around model execution. The default
 is `False`; the ImProcess plugin currently enables it so that last-run memory
 appears beside inference/total timing. See
-[HDN inference performance and diagnostics](docs/hdn_inference_performance.md).
+[inference controls and diagnostics](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/inference_controls_qt.md).
 
 ### Generate an HDN noise model from paired arrays
 
@@ -163,10 +166,10 @@ intermediate TIFFs:
 
 For a complete example that reads paired TIFF images and explains the main
 calibration parameters, see
-[`scripts/generate_noise_model.py`](scripts/generate_noise_model.py).
+[`scripts/generate_noise_model.py`](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/scripts/generate_noise_model.py).
 
 For a step-by-step tutorial with visualizations of the calibration data,
-noise histogram and fitted GMM, see the [Jupyter notebook](notebooks/noise_model_example.ipynb).
+noise histogram and fitted GMM, see the [Jupyter notebook](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/notebooks/noise_model_example.ipynb).
 
 ```python
 from lisai.config.settings import Settings
@@ -183,7 +186,7 @@ print(calibration.save_dir)  # <workspace>/noise_models/camera_488
 
 The saved `GMM.npz`, `norm_prm.json`, histogram, info file and optional plots
 use the existing HDN format. Pass `calibration.name` to the quick-HDN training
-helper; see [noise-model calibration](docs/noise_model_calibration.md) for
+helper; see [noise-model calibration](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/noise_model_calibration.md) for
 acquisition, input pairing, options, overwriting and validation requirements.
 
 ### Download paper datasets and models
@@ -457,7 +460,7 @@ LISAI supports two training-data paths:
 
 - Preprocessed data: run a local preprocessing configuration first, for example `lisai preprocess my_preprocess`. The preprocess step writes the dataset into the expected training layout, can create `train`/`val`/`test` splits, and registers the result in the dataset registry under `<workspace_root>/datasets/dataset_registry.yml`. Training configs for this path use `data.prep_before: true` and `data.already_split: true`.
 
-See [Preprocessing](docs/preprocess.md) and [Data organization](docs/data_organization.md) for the detailed folder semantics.
+See [Preprocessing](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/preprocess.md) and [Data organization](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/data_organization.md) for the detailed folder semantics.
 
 
 ### Data And Runs
@@ -509,11 +512,11 @@ These utilities currently live under `src/scripts/` and are primarily intended f
 
 ## Documentation
 
-- [Quick start](docs/quickstart.md)
-- [Architecture](docs/architecture.md)
-- [Data organization](docs/data_organization.md)
-- [Preprocessing](docs/preprocess.md)
-- [Run selectors](docs/run_selectors.md)
+- [Quick start](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/quickstart.md)
+- [Architecture](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/architecture.md)
+- [Data organization](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/data_organization.md)
+- [Preprocessing](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/preprocess.md)
+- [Run selectors](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/run_selectors.md)
 
 
 ## Repository Layout
@@ -563,11 +566,10 @@ script must be copied into the environment where it is executed.
 ### Optional standalone Qt application
 
 ```powershell
-pip install -e ".[qt]"
-pip install PySide6
-python -m lisai.app
+python -m pip install "lisai[app]"
+lisai-app
 # Or supply an explicit workspace for a single launch:
-python -m lisai.app --workspace E:/lisai
+lisai-app --workspace E:/lisai
 ```
 
 The native ImSwitch-style GUI has **Training** (Train and Restore, Develop
@@ -578,5 +580,11 @@ Start freezes an effective YAML and does not create a queue job. The standalone
 GUI remembers the last successfully selected workspace, independently of CLI
 and developer settings.
 
-See [Standalone app](docs/standalone_app.md) and
-[Standalone training](docs/standalone_training.md).
+See [Standalone app](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/standalone_app.md) and
+[Standalone training](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/standalone_training.md).
+
+## License
+
+LISAI is licensed under GNU GPL v3.0 only. See [LICENSE](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/LICENSE) and
+[third-party notices](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/THIRD_PARTY_NOTICES.md). Downloadable models and datasets
+have their own distribution terms.

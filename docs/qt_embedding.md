@@ -219,3 +219,8 @@ An uncancellable transactional write/install must complete before teardown.
 `tests/qt/test_host_composition.py` exercises this composition with offscreen
 Qt; the normal standalone tests cover its use of the same controller. The
 headless tests exercise typed-recording snapshots and import boundaries.
+
+The inference panel includes a compute-device availability indicator. Hosts can
+call `refresh_compute_status()` to refresh it; it does not change device policy
+or modify the environment. The full CUDA computation check is available via
+`lisai.diagnostics.check_environment()` or the `lisai doctor` command.

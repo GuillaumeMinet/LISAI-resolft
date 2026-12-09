@@ -46,7 +46,7 @@ def training_command(settings, plan, *, interpreter: str | None = None) -> list[
     ]
 
 
-# Compatibility with the R1 Quick HDN public helper.
+# Compatibility with the earlier Quick HDN public helper.
 quick_hdn_training_command = training_command
 
 

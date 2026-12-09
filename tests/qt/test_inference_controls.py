@@ -222,3 +222,23 @@ def test_shared_disclosure_and_hdn_options(qapp, settings, monkeypatch):
     assert not events
     assert widget._diagnostics["timing"].text() == "Inference 1 s"
     widget.close()
+
+
+def test_compute_indicator_is_read_only(qapp, settings, monkeypatch):
+    from lisai.diagnostics import ComputeStatus
+    import lisai.qt.inference.controls as controls_module
+
+    monkeypatch.setattr(controls_module, "check_compute", lambda: ComputeStatus(
+        "cpu", "PyTorch is not a CUDA build.", "2.10.0", None))
+    widget = InferenceControlsWidget(settings)
+    before = widget.get_values()
+    changes = []
+    widget.optionsChanged.connect(lambda: changes.append(True))
+    assert "CPU" in widget._compute_status.text()
+    monkeypatch.setattr(controls_module, "check_compute", lambda: ComputeStatus(
+        "cuda", "CUDA detected; computation not tested.", "2.10.0", "12.8"))
+    widget.refresh_compute_status()
+    assert "CUDA" in widget._compute_status.text()
+    assert "not tested" in widget._compute_status.toolTip()
+    assert widget.get_values() == before and not changes
+    widget.close()

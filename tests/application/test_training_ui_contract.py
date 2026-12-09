@@ -1,4 +1,4 @@
-"""R3: generic saved-YAML path is not tied to Quick HDN."""
+"""Generic saved-YAML path is not tied to Quick HDN."""
 from __future__ import annotations
 
 from pathlib import Path

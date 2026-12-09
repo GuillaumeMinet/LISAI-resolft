@@ -1,13 +1,22 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77.0.3", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "lisai"
-version = "0.1.0"
+version = "0.2.0"
 description = "Deep-learning image restoration for RESOLFT microscopy"
 readme = "README.md"
 requires-python = ">=3.10"
+license = "GPL-3.0-only"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [{name = "Guillaume Minet and LISAI contributors"}]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Image Processing",
+]
 dependencies = [
   "numpy>=1.24",
   "scipy",
@@ -16,17 +25,23 @@ dependencies = [
   "pydantic>=2,<3",
   "tifffile",
   "tqdm",
+  "h5py",
 ]
+
+[project.urls]
+Homepage = "https://github.com/GuillaumeMinet/LISAI-resolft"
+Documentation = "https://github.com/GuillaumeMinet/LISAI-resolft/tree/main/docs"
+Issues = "https://github.com/GuillaumeMinet/LISAI-resolft/issues"
 
 [project.scripts]
-lisai = "lisai.cli:main"
+lisai = "lisai_bootstrap:main"
 lisai-runner = "lisai_runner.cli:main"
+lisai-app = "lisai.app.__main__:main"
 
 [project.optional-dependencies]
-qt = ["qtpy>=2.4", "ruamel.yaml>=0.18", "pyqtgraph>=0.13.7", "qdarkstyle>=3.2"]
+qt = ["qtpy>=2.4", "ruamel.yaml>=0.18", "pyqtgraph>=0.13.7"]
 full = [
   "tensorboard",
-  "h5py",
   "matplotlib",
   "scikit-image",
   "scikit-learn",
@@ -34,24 +49,22 @@ full = [
   "pillow",
   "pystackreg",
 ]
+# The standalone app includes the scientific features exposed by its GUI.
+# Embedding hosts install qt (and optionally full), not app.
+app = ["lisai[qt,full]", "PySide6", "qdarkstyle>=3.2"]
 dev = [
-  "tensorboard",
-  "h5py",
-  "matplotlib",
-  "scikit-image",
-  "scikit-learn",
-  "opencv-python",
-  "pillow",
-  "pystackreg",
+  "lisai[app]",
   "pytest>=8",
   "ruff",
   "build",
   "wheel",
+  "twine",
 ]
 
 [tool.setuptools]
 package-dir = {"" = "src"}
 include-package-data = true
+py-modules = ["lisai_bootstrap"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

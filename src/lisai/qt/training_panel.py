@@ -6,13 +6,13 @@ from qtpy import QtCore, QtWidgets
 
 from lisai.qt.training.monitor import TrainingMonitorWidget
 
-# R4-C: preserve the R3 import path while moving orchestration into one
+# Preserve the legacy import path while moving orchestration into one
 # host-independent TrainingWorkspaceWidget. No second training implementation.
 from lisai.qt.training.workspace import TrainingWorkspaceWidget
 from lisai.application.datasets import TrainingRecording
 from lisai.qt.training_session import get_training_session
 
-TrainingPanel = TrainingWorkspaceWidget  # compatibility for R3 integrations
+TrainingPanel = TrainingWorkspaceWidget  # compatibility for existing integrations
 
 
 class TrainingDialog(QtWidgets.QDialog):

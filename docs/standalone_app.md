@@ -6,21 +6,21 @@ training, inference, dataset and model-management services.
 
 ## Install and launch
 
-From an editable checkout (the optional Qt extra does not install a Qt
-binding automatically on every platform):
+In a dedicated Python environment, install the standalone extra:
 
 ```powershell
-pip install -e ".[qt]"
-pip install PySide6
-python -m lisai.app
+python -m pip install "lisai[app]"
+lisai-app
 # Or choose an initialized workspace for this launch:
-python -m lisai.app --workspace E:/lisai
+lisai-app --workspace E:/lisai
 ```
 
-Install `[full]` for the training dependencies and a compatible GPU-enabled
-PyTorch build as needed. An existing initialized workspace can also be
-chosen or created explicitly from the GUI. `--config-root PATH` is an
-optional **explicit** experiment-config directory override.
+For GPU acceleration, install compatible CUDA-enabled PyTorch first; see the
+[installation guide](installation.md). Developers may instead run
+`python -m pip install -e ".[app]"` from the checkout. The module invocation
+`python -m lisai.app` remains supported. `--config-root PATH` is an optional
+explicit experiment-config directory override. An existing workspace can be
+chosen or created from the GUI.
 
 ### Remembered workspace
 
@@ -80,7 +80,7 @@ The viewer does not invent a spatial alignment transform. See
 ## ImSwitch-style appearance
 
 Only the standalone launcher calls `lisai.app.theme.install_standalone_theme()`.
-It installs optional **QDarkStyle** (included in `lisai[qt]`), giving native Qt
+It installs optional **QDarkStyle** (included in `lisai[app]`), giving native Qt
 controls the ImSwitch dark appearance. The training setup uses compact
 collapsed disclosure rows (small text chevron + selected value) and a
 native `QGroupBox` when expanded, inspired by ImSwitch2's MoNaLISA

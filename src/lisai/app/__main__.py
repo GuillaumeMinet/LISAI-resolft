@@ -14,19 +14,22 @@ def main(argv=None) -> int:
         from qtpy import QtWidgets
     except (ImportError, RuntimeError) as exc:
         parser.exit(2, "LISAI Qt requires a Qt binding (e.g. PySide6), "
-                    "qtpy and pyqtgraph. Install lisai[qt] and a binding.\n"
+                    "qtpy and pyqtgraph. Install lisai[app].\n"
                     f"Details: {exc}\n")
 
-    from .main_window import LisaiMainWindow, WorkspaceSelectionDialog, load_app_settings
-    from .theme import install_standalone_theme
-    from .workspace_preferences import last_workspace_path, remember_workspace_path
+    try:
+        from .main_window import LisaiMainWindow, WorkspaceSelectionDialog, load_app_settings
+        from .theme import install_standalone_theme
+        from .workspace_preferences import last_workspace_path, remember_workspace_path
+    except (ImportError, OSError) as exc:
+        parser.exit(2, f"Cannot load LISAI application dependencies. Install lisai[app]. Details: {exc}\n")
 
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv[:1])
     try:
         install_standalone_theme(app)
     except ImportError as exc:
         parser.exit(2, "LISAI standalone styling requires qdarkstyle. "
-                    f"Install lisai[qt]. Details: {exc}\n")
+                    f"Install lisai[app]. Details: {exc}\n")
     settings = None
     if args.workspace:
         # An explicit CLI workspace is a per-launch override: it does not
