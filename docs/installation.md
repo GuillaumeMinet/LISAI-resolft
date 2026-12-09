@@ -65,8 +65,8 @@ Activate the host environment, then inspect the proposed installation before
 making changes:
 
 ```bash
-python -m pip install --dry-run "lisai[qt]>=0.2.0,<0.3"
-python -m pip install "lisai[qt]>=0.2.0,<0.3"
+python -m pip install --dry-run "lisai[qt]>=0.3.0,<0.4"
+python -m pip install "lisai[qt]>=0.3.0,<0.4"
 python -m pip check
 lisai doctor --require-cuda
 ```

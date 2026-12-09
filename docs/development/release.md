@@ -15,7 +15,7 @@ Verify permission to distribute model archives separately.
    `LISAI-resolft`, workflow `publish.yml`, environment `pypi`. Configure GitHub's
    `pypi` environment with required reviewer approval where available, and restrict
    deployment to release tags. No PyPI API token is needed.
-5. Create and publish a GitHub release with tag `v<version>` (for example `v0.2.0`).
+5. Create and publish a GitHub release with tag `v<version>` (for example `v0.3.0`).
    The workflow builds wheel and sdist, checks metadata and publishes the same
    artifacts through Trusted Publishing after environment approval. Do not publish
    the release until the manual validation and licensing prerequisites are met.

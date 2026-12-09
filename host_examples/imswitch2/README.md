@@ -7,8 +7,8 @@ release distribution channel, not a second development copy.
 
 | Plugin | Version | Status | LISAI requirement |
 | --- | --- | --- | --- |
-| `lisai_restore.py` | 1.0.0 | Release candidate | `lisai[qt]>=0.2.0,<0.3` |
-| `lisai_training.py` | 0.1.0 | Experimental, optional | `lisai[qt,full]>=0.2.0,<0.3` |
+| `lisai_restore.py` | 1.0.0 | Release candidate | `lisai[qt]>=0.3.0,<0.4` |
+| `lisai_training.py` | 0.1.0 | Experimental, optional | `lisai[qt,full]>=0.3.0,<0.4` |
 
 Both require an ImSwitch2 version with the corresponding ImProcess host
 contracts (Restore: Processor, progress/cancellation and multi-output results;
@@ -20,17 +20,17 @@ ImSwitch2 release must be confirmed on the target host before store publication.
 Use the **same Python environment as ImSwitch2**. Do not install a second Qt
 binding; ImSwitch2 already provides one. Keep its compatible PyTorch/CUDA
 installation. The following pip commands are the intended public installation
-instructions after LISAI 0.2.0 is published:
+instructions after LISAI 0.3.0 is published:
 
 ```bash
 # Restore only
-python -m pip install "lisai[qt]>=0.2.0,<0.3"
+python -m pip install "lisai[qt]>=0.3.0,<0.4"
 # Optional training (includes scientific/training dependencies)
-python -m pip install "lisai[qt,full]>=0.2.0,<0.3"
+python -m pip install "lisai[qt,full]>=0.3.0,<0.4"
 ```
 
 Before installing in an existing environment, run `python -m pip install
---dry-run "lisai[qt]>=0.2.0,<0.3"` and inspect the proposed changes. Do not
+--dry-run "lisai[qt]>=0.3.0,<0.4"` and inspect the proposed changes. Do not
 upgrade or replace a working CUDA PyTorch installation unnecessarily. If GPU
 support is missing, follow the [official PyTorch instructions](https://pytorch.org/get-started/locally/)
 for the appropriate build, preferably in a tested copy of the host environment.

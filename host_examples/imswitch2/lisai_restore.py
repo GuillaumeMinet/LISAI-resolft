@@ -21,7 +21,7 @@ from imswitch.improcess.model.result import ProcessingResult
 from imswitch.improcess.processors.base import Processor
 
 PLUGIN_VERSION = '1.0.0'
-LISAI_REQUIREMENT = 'lisai[qt]>=0.2.0,<0.3'
+LISAI_REQUIREMENT = 'lisai[qt]>=0.3.0,<0.4'
 _HOST_KEY = 'restore'
 
 
@@ -41,7 +41,7 @@ def _require_lisai(*, gui=False):
     )
     if installed is None:
         raise RuntimeError(f"LISAI is not installed. {instruction}")
-    if installed not in SpecifierSet(">=0.2.0,<0.3"):
+    if installed not in SpecifierSet(">=0.3.0,<0.4"):
         raise RuntimeError(f"Unsupported LISAI version {installed}. {instruction}")
     try:
         from lisai.application.workspace import validate_workspace, create_workspace

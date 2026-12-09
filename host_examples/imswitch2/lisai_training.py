@@ -17,7 +17,7 @@ import numpy as np
 from imswitch.improcess.model.analysis_tools import AnalysisTool
 
 PLUGIN_VERSION = '0.1.0'
-LISAI_REQUIREMENT = 'lisai[qt,full]>=0.2.0,<0.3'
+LISAI_REQUIREMENT = 'lisai[qt,full]>=0.3.0,<0.4'
 _HOST_KEY = 'training'
 
 
@@ -37,7 +37,7 @@ def _require_lisai(*, gui=False):
     )
     if installed is None:
         raise RuntimeError(f"LISAI is not installed. {instruction}")
-    if installed not in SpecifierSet(">=0.2.0,<0.3"):
+    if installed not in SpecifierSet(">=0.3.0,<0.4"):
         raise RuntimeError(f"Unsupported LISAI version {installed}. {instruction}")
     try:
         from lisai.application.workspace import validate_workspace, create_workspace

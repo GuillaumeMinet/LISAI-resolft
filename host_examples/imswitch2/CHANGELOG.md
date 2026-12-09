@@ -13,7 +13,7 @@ claims of publication in the online store.
   output provenance, HDN samples, cancellation and confirmed OOM retry.
 - Share workspace preferences and transition guards with optional Training.
 
-Target LISAI: `>=0.2.0,<0.3` with the `qt` extra. Store version subject to
+Target LISAI: `>=0.3.0,<0.4` with the `qt` extra. Store version subject to
 live-manifest verification.
 
 ## LISAI Training — 0.1.0 (experimental)
@@ -24,5 +24,5 @@ live-manifest verification.
 - Add an experimental warning and dependency/compatibility diagnostics.
 - Coordinate workspace transitions with Restore when both are installed.
 
-Target LISAI: `>=0.2.0,<0.3` with the `qt,full` extras. Not part of the default
+Target LISAI: `>=0.3.0,<0.4` with the `qt,full` extras. Not part of the default
 Restore release; real-host integration remains experimental.

@@ -150,15 +150,14 @@ def test_dependency_diagnostics(load_plugin, monkeypatch, name):
     monkeypatch.setattr(importlib.metadata, "version", absent_distribution)
     with pytest.raises(RuntimeError, match="LISAI is not installed"):
         mod._require_lisai()
-    monkeypatch.setattr(importlib.metadata, "version", lambda _: "0.0.1")
-    with pytest.raises(RuntimeError, match="Unsupported LISAI version") as error:
+    for incompatible in ("0.0.1", "0.1.0", "0.2.0", "0.4.0"):
+        monkeypatch.setattr(importlib.metadata, "version", lambda _: incompatible)
+        with pytest.raises(RuntimeError, match="Unsupported LISAI version") as error:
+            mod._require_lisai()
+        assert mod.LISAI_REQUIREMENT in str(error.value)
+    for compatible in ("0.3.0", "0.3.1"):
+        monkeypatch.setattr(importlib.metadata, "version", lambda _: compatible)
         mod._require_lisai()
-    assert mod.LISAI_REQUIREMENT in str(error.value)
-    monkeypatch.setattr(importlib.metadata, "version", lambda _: "0.1.0")
-    with pytest.raises(RuntimeError, match="Unsupported LISAI version"):
-        mod._require_lisai()
-    monkeypatch.setattr(importlib.metadata, "version", lambda _: "0.2.0")
-    mod._require_lisai()
     original_import = builtins.__import__
 
     def missing(module, *args, **kwargs):
