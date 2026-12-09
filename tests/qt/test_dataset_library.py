@@ -14,7 +14,6 @@ from lisai.application import create_workspace
 from lisai.data.dataset_registry import save_dataset_registry
 from lisai.infra.paths import Paths
 from lisai.qt.dataset_library import DatasetLibraryWidget, DatasetSelectorWidget
-from lisai.qt.training_data import TrainingDataWidget
 
 
 @pytest.fixture
@@ -61,21 +60,6 @@ def test_library_selects_without_editing_yaml_or_registry(app, tmp_path):
     assert compact.selected_dataset_name == "legacy"
     compact.close()
     lib.close()
-
-
-def test_training_data_has_library_but_no_yaml_apply_button(app, tmp_path):
-    settings, _ = _prepared(tmp_path)
-    data = TrainingDataWidget(settings)
-    assert data.pages.count() == 2
-    assert data.pages.tabText(0) == "Choose dataset"
-    assert data.pages.tabText(1) == "Dataset Library"
-    assert not hasattr(data, "apply_button")
-    data.open_library()
-    assert data.pages.currentWidget() is data.library
-    data.library.choose()
-    assert data.selection is not None
-    assert data.selected_dataset_name == "legacy"
-    data.close()
 
 
 def test_mixed_format_pair_warns_without_blocking_selection(app, tmp_path):

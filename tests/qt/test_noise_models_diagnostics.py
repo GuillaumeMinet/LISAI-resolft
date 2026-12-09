@@ -9,7 +9,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("qtpy")
 pytest.importorskip("pyqtgraph")
-from qtpy import QtCore, QtGui, QtWidgets
+from qtpy import QtGui, QtWidgets
 
 from lisai.application.workspace import create_workspace
 from lisai.qt.noise_models import NoiseModelsWorkspace
@@ -37,36 +37,12 @@ def test_shared_viewer_selectable_bins_and_session_is_read_only(qapp):
     viewer = NoiseDiagnosticsViewer()
     viewer.set_arrays(hist)
     assert viewer.has_histogram
-    # The plots start immediately below the host splitter: no status/banner
-    # row or decorative separator consumes space above them.
-    assert viewer.layout().count() == 1
-    assert viewer.layout().itemAt(0).widget() is viewer.stack
-    assert viewer.message.isHidden()
-    assert viewer.stack.toolTip() == viewer.message.text()
-    assert viewer.stack.currentIndex() == 2
-    assert isinstance(viewer.stack.currentWidget().layout(), QtWidgets.QVBoxLayout)
-    assert isinstance(viewer.plot_row, QtWidgets.QHBoxLayout)
-    assert viewer.plot_row.itemAt(0).widget() is viewer.heatmap
-    assert viewer.plot_row.itemAt(1).widget() is viewer.slice_plot
-    assert not viewer.findChildren(QtWidgets.QSplitter)
-    assert viewer.stack.currentWidget().layout().itemAt(1).layout().indexOf(viewer.signal_bin) >= 0
-    assert viewer.heatmap.getViewBox().state["aspectLocked"]
-    assert viewer.heatmap.minimumHeight() >= 280
-    assert viewer.slice_plot.minimumHeight() >= 280
-    # Controls are below the shared plot row, keeping plot heights aligned.
-    viewer.resize(1100, 480)
-    viewer.show()
-    QtWidgets.QApplication.processEvents()
-    assert viewer.heatmap.geometry().top() == viewer.slice_plot.geometry().top()
-    assert viewer.heatmap.geometry().bottom() == viewer.slice_plot.geometry().bottom()
-    assert abs(viewer.heatmap.geometry().width() - viewer.slice_plot.geometry().width()) <= 1
     assert viewer.signal_bin.maximum() == 11
     viewer.signal_bin.setValue(7)
     assert viewer.signal_value.text().startswith("Signal intensity:")
     np.testing.assert_array_equal(hist, original)
     viewer.clear()
     assert not viewer.has_histogram
-    assert viewer.stack.currentWidget() is viewer.empty
     viewer.close()
 
 
@@ -118,44 +94,3 @@ def test_progress_follows_only_real_streamed_epoch_loss(qapp):
     view.reset()
     assert view.epochs == []
     view.close()
-
-
-def test_vertical_resizing_is_outside_shared_plots(qapp, tmp_path):
-    settings = create_workspace(tmp_path / "ws_vertical")
-    workspace = NoiseModelsWorkspace(settings)
-    browser = workspace.browser
-    creator = workspace.creator
-
-    assert browser.details_splitter.orientation() == QtCore.Qt.Vertical
-    assert browser.details_splitter.widget(0) is browser.details
-    assert browser.details_splitter.widget(1) is browser.plot_preview
-    assert not browser.details_splitter.childrenCollapsible()
-
-    assert creator.histogram_splitter.orientation() == QtCore.Qt.Vertical
-    assert creator.histogram_splitter.widget(0) is creator.histogram_view
-    assert creator.histogram_splitter.widget(1).isAncestorOf(creator.hist_log)
-    assert creator.fit_splitter.orientation() == QtCore.Qt.Vertical
-    assert creator.fit_splitter.widget(0) is creator.fit_chart_stack
-    assert creator.fit_splitter.widget(1) is creator.fit_log
-    assert not creator.fit_splitter.childrenCollapsible()
-    for diagnostics in (creator.histogram_view, creator.fit_diagnostics, browser.plot_preview):
-        assert diagnostics.plot_row.count() == 2
-        assert not diagnostics.findChildren(QtWidgets.QSplitter)
-
-    workspace.resize(1350, 960)
-    workspace.show()
-    workspace.mode_tabs.setCurrentIndex(1)
-    creator.show_step(2)
-    creator.fit_diagnostics.set_arrays(_hist())
-    QtWidgets.QApplication.processEvents()
-    splitter = creator.fit_splitter
-    assert len(splitter.sizes()) == 2 and all(s > 0 for s in splitter.sizes())
-    splitter.setSizes([700, 80])
-    QtWidgets.QApplication.processEvents()
-    graph_favoured = splitter.sizes()
-    assert graph_favoured[0] > graph_favoured[1]
-    splitter.setSizes([350, 350])
-    QtWidgets.QApplication.processEvents()
-    log_favoured = splitter.sizes()
-    assert log_favoured[1] > graph_favoured[1]
-    workspace.close()

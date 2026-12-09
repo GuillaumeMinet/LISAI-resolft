@@ -1,9 +1,8 @@
 """Workspace non-Qt contracts: resource discovery, run matching, job values."""
 from __future__ import annotations
 
-from pathlib import Path
 
-from lisai.application import JobSnapshot, TrainingLaunchRequest, list_noise_model_entries
+from lisai.application import list_noise_model_entries
 from lisai.application import catalogs
 from lisai.config.settings import Settings
 from lisai.config.workspace import initialize_workspace
@@ -41,12 +40,3 @@ def test_completion_lookup_matches_numbered_folders_and_avoids_ambiguity(monkeyp
     runs.append({"run_id": "another", "dataset": "vim", "name": "exp_03",
                  "run_dir": tmp_path / "exp_03"})
     assert catalogs.find_new_completed_run(object(), **query) is None
-
-
-def test_training_job_contract_is_independent_of_qt(tmp_path):
-    request = TrainingLaunchRequest(
-        tmp_path / "experiment.yml", tmp_path / "workspace", tmp_path / "configs", "train")
-    state = JobSnapshot(None, "running", None, None, None, "Running")
-    assert request.mode == "train"
-    assert state.progress is None
-    assert state.run_id is None

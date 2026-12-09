@@ -13,9 +13,9 @@ import matplotlib.pyplot as plt
 from scipy.ndimage import gaussian_filter
 
 from lisai.data.utils import extract_patches
-from graphs.utils.eval_folder import EvalSource, discover_evaluations
-from graphs.utils.eval_outputs import prepare_comparison_outputs
-from graphs.utils.paths import get_saved_graphs_dir
+from publication.utils.eval_folder import EvalSource, discover_evaluations
+from publication.utils.eval_outputs import prepare_comparison_outputs
+from publication.utils.paths import get_saved_graphs_dir
 
 
 # data selection

@@ -2,10 +2,6 @@
 from __future__ import annotations
 
 import json
-import os
-import subprocess
-import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -41,18 +37,6 @@ def test_workspace_validation_and_creation_are_explicit(tmp_path):
         create_workspace(tmp_path)  # unrelated nonempty parent
     # No overwrite on an already-existing workspace.
     assert create_workspace(root).WORKSPACE_ROOT == root.resolve()
-
-
-def test_services_import_without_qt():
-    # A separate interpreter makes this test independent of other test imports.
-    script = ('import sys; import lisai.application; '
-              'assert "qtpy" not in sys.modules; '
-              'assert "imswitch" not in sys.modules')
-    result = subprocess.run(
-        [sys.executable, '-c', script], capture_output=True, text=True,
-        env={**os.environ, 'PYTHONPATH': str(Path(__file__).resolve().parents[2] / 'src')},
-    )
-    assert result.returncode == 0, result.stderr
 
 
 @pytest.fixture

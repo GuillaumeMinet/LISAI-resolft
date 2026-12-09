@@ -20,7 +20,7 @@ from lisai.data.dataset_registry import (
 from lisai.evaluation import load_outputs_manifest
 from lisai.infra.paths import Paths
 
-from graphs.utils.eval_folder import RunEvaluation
+from publication.utils.eval_folder import RunEvaluation
 
 
 _OUTPUT_KEYS = (

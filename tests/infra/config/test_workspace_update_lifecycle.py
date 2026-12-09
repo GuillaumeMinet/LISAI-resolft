@@ -1,7 +1,6 @@
 """Patch E: workspace lifecycle ownership, non-destructive preview/update."""
 from __future__ import annotations
 
-from pathlib import Path
 
 import pytest
 
@@ -168,3 +167,18 @@ def test_missing_inference_files_are_only_created_on_explicit_opt_in(tmp_path):
     update_workspace(inferred)
     assert inference.is_file()
     assert (root / "configs/inference/post_training.yml").is_file()
+
+
+def test_crlf_workspace_update_is_a_noop(tmp_path):
+    root = tmp_path / "workspace"
+    initialize_workspace(root)
+    plan = plan_workspace_update(root, include_inference=True)
+    original = {}
+    for change in plan.changes:
+        content = change.path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+        change.path.write_bytes(content)
+        original[change.path] = content
+    plan = plan_workspace_update(root, include_inference=True)
+    assert not plan.requires_writes
+    assert update_workspace(plan) == []
+    assert {path: path.read_bytes() for path in original} == original

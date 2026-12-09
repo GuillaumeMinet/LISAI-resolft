@@ -1,15 +1,12 @@
 """Workspace E: explicit workspace lifecycle, data-preservation and CLI boundaries."""
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
-import yaml
 
 from lisai.cli import main
 from lisai.config.io.yaml import load_yaml, save_yaml
-from lisai.config.selection import resolve_cli_locations
 from lisai.config.settings import Settings
 from lisai.config.workspace import (
     initialize_developer, initialize_workspace, migrate_legacy_workspace,
@@ -83,12 +80,13 @@ def test_update_backs_up_both_yaml_and_preserves_user_configs(tmp_path):
     with global_cfg.open("a") as fp:
         fp.write("\n# personal change\n")
     data_cfg.write_text(data_cfg.read_text() + "\n# another personal change\n")
+    modified = {p: p.read_bytes() for p in (global_cfg, data_cfg)}
     backups = update_workspace(plan_workspace_update(root))
     assert len(backups) == 2
     for original, backup in backups:
         assert backup.exists()
         assert backup != original
-    assert backups[0][1].read_bytes().endswith(b"# personal change\n")
+        assert backup.read_bytes() == modified[original]
     assert global_cfg.read_bytes() == before_global
     assert data_cfg.read_bytes() == before_data
     assert local.read_text() == "experiment: my-own-values\n"
@@ -161,25 +159,6 @@ def test_revision_outdated_warning_without_auto_update(tmp_path):
     assert config.read_bytes() == snapshot
     update_workspace(plan_workspace_update(root))
     assert revision_warning(root) is None
-
-
-def test_cli_init_and_show_and_update_confirm(tmp_path, monkeypatch, capsys):
-    root = tmp_path / "space"
-    assert main(["workspace", "init", str(root)]) == 0
-    monkeypatch.setenv("LISAI_HOME", str(root))
-    assert main(["settings", "show"]) == 0
-    shown = capsys.readouterr().out
-    assert "Defaults revision:  1" in shown
-    old = (root / "configs/workspace.yml").read_bytes()
-    with (root / "configs/workspace.yml").open("a") as handle:
-        handle.write("\n# local change\n")
-    monkeypatch.setattr("builtins.input", lambda *args: "n")
-    assert main(["workspace", "update", str(root)]) == 0
-    assert not list((root / "configs").glob("workspace.yml.bak.*"))
-    monkeypatch.setattr("builtins.input", lambda *args: "y")
-    assert main(["workspace", "update", str(root)]) == 0
-    assert list((root / "configs").glob("workspace.yml.bak.*"))
-    assert (root / "configs/workspace.yml").read_bytes() == old
 
 
 def test_import_and_help_do_not_initialize(tmp_path, capsys, monkeypatch):

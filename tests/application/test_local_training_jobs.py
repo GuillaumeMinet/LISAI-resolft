@@ -48,7 +48,7 @@ def test_only_real_jobs_and_saved_log_tail(tmp_path):
     jobs = provider.jobs()
     assert len(jobs) == 1 and not jobs[0].is_local
     assert jobs[0].status == "completed"
-    assert provider.log(jobs[0]) == "real saved training log\n"
+    assert provider.log(jobs[0]).splitlines() == ["real saved training log"]
     provider.select("run:123")
     assert provider.selected_job() == jobs[0]
     assert provider.open_run_folder(jobs[0]) == run_dir

@@ -46,7 +46,7 @@ def seed_inference_local_configs(config_root: str | Path) -> list[Path]:
         target.parent.mkdir(parents=True, exist_ok=True)
         # Exclusive creation protects against accidental overwrite even during
         # simultaneous explicit initialization by different processes.
-        with target.open("x", encoding="utf-8") as handle:
+        with target.open("x", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
         created.append(target)
     return created

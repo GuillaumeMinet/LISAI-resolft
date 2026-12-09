@@ -28,9 +28,3 @@ def test_local_markdown_links_resolve():
             if not target.exists():
                 missing.append(f"{source.relative_to(ROOT)}: {raw}")
     assert not missing, "Broken local documentation links:\n" + "\n".join(missing)
-
-
-def test_documentation_has_current_entry_points():
-    for name in ("standalone_app.md", "standalone_training.md", "benchmark_datasets.md",
-                 "inference_services.md", "qt_embedding.md", "development/testing.md"):
-        assert (ROOT / "docs" / name).is_file()

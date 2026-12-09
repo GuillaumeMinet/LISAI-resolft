@@ -6,9 +6,9 @@ import numpy as np
 import pytest
 from tifffile import imwrite
 
-from graphs.utils.eval_folder import RunEvaluation
-import graphs.utils.eval_outputs as eval_outputs_mod
-from graphs.utils.eval_outputs import (
+from publication.utils.eval_folder import RunEvaluation
+import publication.utils.eval_outputs as eval_outputs_mod
+from publication.utils.eval_outputs import (
     UnalignedComparisonWarning,
     prepare_comparison_outputs,
 )

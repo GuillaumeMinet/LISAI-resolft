@@ -43,29 +43,12 @@ training:
 """)
 
 
-def test_native_workspace_has_two_modes_and_three_exclusive_sections(qapp, setup):
-    workspace = NoiseModelsWorkspace(setup)
-    assert workspace.mode_tabs.count() == 2
-    assert [workspace.mode_tabs.tabText(i) for i in range(2)] == [
-        "Browse models", "Create new model"]
-    assert [section.is_expanded() for section in workspace.creator.sections] == [True, False, False]
-    workspace.creator.sections[2].editRequested.emit()
-    assert [section.is_expanded() for section in workspace.creator.sections] == [False, False, True]
-    assert workspace.creator.viewer_stack.currentIndex() == 2
-    assert workspace.browser.entries["camera"].usable
-    assert not workspace.browser.use_button.isVisible()
-    assert "No GMM fitted" in workspace.creator.viewer_stack.widget(2).findChildren(QtWidgets.QLabel)[1].text()
-    workspace.close()
-
-
 def test_direct_browsing_is_read_only_and_selection_targets_requesting_draft(qapp, setup, monkeypatch):
     window = LisaiMainWindow(setup)
     quick = window.training.quick
     benchmark = window.training.benchmark
     quick.configuration.set_document(_hdn_document())
     benchmark.configuration.set_document(_hdn_document())
-    assert window.tabs.count() == 3
-    assert window.tabs.tabText(2) == "Noise Models"
     window.tabs.setCurrentWidget(window.noise_models)  # direct navigation
     assert window._noise_target is None
     assert not window.noise_models.browser.use_button.isEnabled()

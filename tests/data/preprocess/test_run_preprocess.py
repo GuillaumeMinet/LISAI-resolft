@@ -177,8 +177,10 @@ def test_preprocess_run_applies_registry_default_overrides(tmp_path: Path, setti
             "axes": "YX",
             "data_format_override": "single",
         },
-        {"key": "gt_snr0", "path": "gt_snr0", "role": "gt", "axes": "YX"},
-        {"key": "gt_avg", "path": "gt_avg", "role": "gt", "axes": "YX"},
+        {"key": "gt_snr0", "path": "gt_snr0", "role": "gt", "axes": "YX",
+         "data_format_override": "single"},
+        {"key": "gt_avg", "path": "gt_avg", "role": "gt", "axes": "YX",
+         "data_format_override": "single"},
     ]
     assert registry[dataset_name]["defaults"]["recon"] == {
         "input": "inp_mltpl_snr",

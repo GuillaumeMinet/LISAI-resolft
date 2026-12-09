@@ -1,11 +1,11 @@
 # Developer verification and regression tests
 
-Run commands from an editable checkout with the relevant LISAI extras
-installed. Qt-dependent tests need an installed Qt binding and an offscreen
+Run commands from an editable checkout after installing `python -m pip install -e ".[dev]"`
+and checking `python -m pip check`. Qt-dependent tests need an installed Qt binding and an offscreen
 platform if running headless.
 
 ```powershell
-python -m pytest -q tests/application tests/infra tests/evaluation
+python -m pytest -q
 $env:QT_QPA_PLATFORM = 'offscreen'
 python -m pytest -q tests/qt
 Remove-Item Env:QT_QPA_PLATFORM

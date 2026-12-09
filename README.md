@@ -2,13 +2,19 @@
 
 *Also short for MoNaLISA + AI.*
 
-This repository contains the code associated with our preprint:
+This repository is the maintained development home of LISAI, originally developed for:
 
-> **Time-lapse RESOLFT nanoscopy empowered by deep learning**
+> **[Time-lapse RESOLFT nanoscopy empowered by deep learning](https://doi.org/10.1038/s41467-026-78580-z)** (Nature Communications, 2026).
 
 This project implements a deep learning framework to enhance RESOLFT (Reversible Saturable Optical Fluorescence Transitions) time-lapse nanoscopy.  More specifically, we use the parallelized RESOLFT implementation **MoNaLISA** together with both denoising and up-sampling approaches to enable **prolonged imaging**, or a **4-fold speed improvement**, pushing the boundaries of **live-cell nanoscopy**.
 
-> Example datasets and trained models used in the manuscript, are available from the [accompanying Zenodo repository](https://doi.org/10.5281/zenodo.22877255), and can be directly downloaded via lisai command line (see **Download paper datasets and models** section below).
+### Publication resources
+
+- **Archived code:** [Zenodo](https://doi.org/10.5281/zenodo.22924956), corresponding to Git tag [`v.0.2.0`](https://github.com/GuillaumeMinet/LISAI-resolft/releases/tag/v.0.2.0) (commit `b5e2b6e`).
+- **Datasets and trained models:** [Zenodo](https://doi.org/10.5281/zenodo.22877255); see **Download paper datasets and models** below for CLI download instructions.
+- **Reproducibility:** see [`publication/`](publication/README.md) for historical environments and analysis scripts.
+
+Use the archived code revision to reproduce the published results. The current repository and pip-installable LISAI package continue to evolve independently.
 
 ## Package overview
 
@@ -43,44 +49,34 @@ TIFF inputs, while `lisai apply` remains available for CLI inference.
 
 ### Installation
 
-Install LISAI from PyPI in a Python environment (Python 3.10 or later):
+Use a dedicated Python environment (Python 3.10 or later). All current LISAI
+package dependencies are defined in `pyproject.toml` and installed using pip.
+
+For the standalone application:
 
 ```bash
-python -m pip install lisai           # Python API, inference and CLI
-python -m pip install "lisai[qt]"     # Qt host embedding; host supplies Qt binding
-python -m pip install "lisai[full]"   # Training, preprocessing and evaluation
-python -m pip install "lisai[app]"    # Complete standalone GUI (PySide6 included)
+python -m pip install "lisai[app]"
+lisai-app
 ```
 
-For standalone use, prefer a dedicated virtual environment and run `lisai-app`.
-For ImProcess, install only `lisai[qt]` in the existing ImSwitch2 environment.
-See the [installation guide](https://github.com/GuillaumeMinet/LISAI-resolft/blob/main/docs/installation.md) for GPU setup and protecting
-existing host dependencies. Use `lisai doctor` to check the selected environment;
-`lisai doctor --require-cuda` also fails if GPU computation is unavailable.
+For NVIDIA GPU acceleration, install the appropriate CUDA-enabled PyTorch build
+**before** LISAI. See the [installation and GPU guide](docs/installation.md).
+Use `lisai doctor` to check your environment, or `lisai doctor --require-cuda`
+if GPU computation is required.
 
-For developer/research environments, the repository also supplies Conda definitions:
+Other installation options (choose the one that matches your use):
 
-CPU:
+| Package | Purpose |
+| --- | --- |
+| `lisai` | Python API, inference and CLI |
+| `lisai[qt]` | Integration into an existing Qt application, such as ImProcess |
+| `lisai[full]` | Training, preprocessing and evaluation |
+| `lisai[metrics]` | Optional FRC analysis (can be combined with other extras) |
 
-```bash
-conda env create -f environment.cpu.yml
-conda activate lisai-cpu
-```
-
-CUDA:
-
-```bash
-conda env create -f environment.cuda.yml
-conda activate lisai-cuda
-```
-
-Then install the package in editable mode:
-
-```bash
-python -m pip install -e ".[dev]"
-```
-
-The CUDA environment currently pins `pytorch-cuda=12.1`. If your machine uses a different CUDA setup, adjust the PyTorch packages accordingly.
+For development, install from a checkout using the same dependency definitions
+(see [Development](#development)). For reproducing the manuscript rather than
+using the current release, see [Publication reproducibility](publication/README.md).
+The historical Conda YAML files are not part of the current LISAI installation.
 
 
 ### Local Configuration
@@ -507,7 +503,7 @@ The repository also contains utilities for importing predictions produced by ext
 
 Imported external runs preserve their checkpoint/configuration provenance and evaluation outputs, but they are not executable LISAI training runs: commands such as `continue`, `apply`, and `evaluate` do not operate on them.
 
-These utilities currently live under `src/scripts/` and are primarily intended for reproducing the analyses associated with this work.
+These reusable utilities remain under `src/scripts/`. The manuscript-specific figure scripts, plotting utilities and historical environment files are collected in [`publication/`](publication/README.md).
 
 
 ## Documentation
@@ -527,16 +523,24 @@ These utilities currently live under `src/scripts/` and are primarily intended f
 - `configs/`: project, data, preprocessing, training, inference, and schema YAML/JSON files
 - `docs/`: architecture, quickstart, preprocessing, data organization, and run-selector notes
 - `tests/`: unit tests for configuration, paths, training, evaluation, preprocessing, runs, and queue logic
-- `graphs/`: scripts to generate graphs from the publication.
+- [`publication/`](publication/README.md): figure scripts, analysis utilities and historical research environments.
 
 
 ## Development
 
-Install the editable package, keep production changes focused under `src/lisai`, and run tests with:
+Use a separate Python environment for development. If needed, install the
+appropriate PyTorch build first (see [GPU setup](docs/installation.md)). From
+the repository root, install the editable package and run the tests:
 
 ```bash
-pytest
+python -m pip install -e ".[dev]"
+python -m pip check
+python -m pytest -q
 ```
+
+The `dev` extra in `pyproject.toml` is the authoritative dependency definition
+for development; no Conda YAML file is required. Keep production changes
+focused under `src/lisai`.
 
 For architecture-level changes, update the relevant docs and schemas alongside the code.
 

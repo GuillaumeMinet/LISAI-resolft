@@ -12,7 +12,6 @@ from pydantic import ValidationError
 from lisai import cli as root_cli
 from lisai.config import selection
 from lisai.config.io.yaml import save_yaml
-from lisai.config.models.local_config import DeveloperLocalConfig
 from lisai.config.settings import Settings, load_default_settings
 from lisai_runner import cli as runner_cli
 
@@ -116,6 +115,13 @@ def test_invalid_developer_selection_fails_precisely(tmp_path, selection_data, m
     repo = tmp_path / "repo"
     target = repo / "configs/local.yml"
     target.parent.mkdir(parents=True)
+    # Substitute real absolute paths without mutating parametrized fixtures.
+    selection_data = {key: value.copy() if isinstance(value, dict) else value
+                      for key, value in selection_data.items()}
+    for key in ("workspace", "config"):
+        section = selection_data.get(key, {})
+        if section.get("root") in ("/tmp/valid", "/tmp/extra"):
+            section["root"] = str(tmp_path / Path(section["root"]).name)
     save_yaml(selection_data, target)
     with pytest.raises((ValidationError, ValueError), match=match):
         selection.resolve_cli_locations(environ={"LISAI_HOME": str(tmp_path / "fallback")},
@@ -235,42 +241,36 @@ def test_runner_uses_same_selection_and_has_inert_help(tmp_path, monkeypatch):
     assert observed["selection"].experiment_config_root == ws / "configs"
 
 
-def test_wheel_cannot_auto_activate_even_if_git_parent(tmp_path, monkeypatch):
-    repo = tmp_path / "fake_repo"
-    (repo / "src" / "lisai").mkdir(parents=True)
-    (repo / "src" / "lisai" / "__init__.py").touch()
-    (repo / "pyproject.toml").write_text('[project]\nname = "lisai"\n')
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    import lisai
-    monkeypatch.setattr(lisai, "__file__", str(repo / "src" / "lisai" / "__init__.py"))
-    monkeypatch.setattr(selection.metadata, "distribution", lambda name: SimpleNamespace(read_text=lambda _: None))
-    assert selection._source_checkout_for_import() is None
-
-
-def test_editable_source_validation_with_metadata(tmp_path, monkeypatch):
-    repo = tmp_path / "repo"
-    (repo / "src" / "lisai").mkdir(parents=True)
-    (repo / "src" / "lisai" / "__init__.py").touch()
-    (repo / "pyproject.toml").write_text('[project]\nname = "lisai"\n')
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    import lisai
-    monkeypatch.setattr(lisai, "__file__", str(repo / "src" / "lisai" / "__init__.py"))
-    direct_url = json.dumps({"url": repo.as_uri(), "dir_info": {"editable": True}})
-    monkeypatch.setattr(selection.metadata, "distribution", lambda name: SimpleNamespace(read_text=lambda _: direct_url))
-    assert selection._source_checkout_for_import() == repo
-
-
-def test_source_only_verified_checkout_fallback(monkeypatch):
+def test_checkout_activation_requires_source_or_editable_install(tmp_path, monkeypatch):
+    """Use a disposable checkout, not the repository running these tests."""
     import lisai
     from importlib.metadata import PackageNotFoundError
 
+    repo = tmp_path / "repo"
+    package = repo / "src" / "lisai"
+    package.mkdir(parents=True)
+    (package / "__init__.py").touch()
+    (repo / "pyproject.toml").write_text('[project]\nname = "lisai"\n', encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    monkeypatch.setattr(lisai, "__file__", str(package / "__init__.py"))
+
+    # A regular wheel must never activate developer mode.
+    monkeypatch.setattr(selection.metadata, "distribution",
+                        lambda name: SimpleNamespace(read_text=lambda _: None))
+    assert selection._source_checkout_for_import() is None
+
+    # An editable install must belong to this exact checkout.
+    direct_url = json.dumps({"url": repo.as_uri(), "dir_info": {"editable": True}})
+    monkeypatch.setattr(selection.metadata, "distribution",
+                        lambda name: SimpleNamespace(read_text=lambda _: direct_url))
+    assert selection._source_checkout_for_import() == repo
+
+    # A verified source-only import works without installed metadata.
     def not_installed(name):
         raise PackageNotFoundError(name)
 
     monkeypatch.setattr(selection.metadata, "distribution", not_installed)
-    candidate = selection._source_checkout_for_import()
-    assert candidate is not None
-    assert (candidate / "src" / "lisai" / "__init__.py").resolve() == Path(lisai.__file__).resolve()
+    assert selection._source_checkout_for_import() == repo
 
 
 def test_settings_show_reports_invalid_developer_selector(tmp_path, monkeypatch, capsys):

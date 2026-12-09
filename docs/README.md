@@ -7,6 +7,7 @@
 - [Standalone application](standalone_app.md) — GUI, remembered workspace, theme and inference
 - [Standalone training](standalone_training.md) — Train and Restore, Develop and Benchmark, Jobs
 - [Workspaces](workspaces.md) — filesystem, settings and developer configuration
+- [Publication reproducibility](../publication/README.md) — historical environments and figure scripts
 
 ## Training and data
 

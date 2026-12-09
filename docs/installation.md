@@ -1,6 +1,9 @@
 # Installation and GPU setup
 
-LISAI is available as a Python package; no source checkout is needed for use.
+LISAI is distributed as a Python package; no source checkout is needed for a published release.
+`pyproject.toml` is the single source of truth for current package dependencies.
+Use pip to install LISAI and its extras, whether the Python environment was
+created with venv or Conda.
 
 | Install command (with `python -m pip install`) | Features |
 | --- | --- |
@@ -8,6 +11,7 @@ LISAI is available as a Python package; no source checkout is needed for use.
 | `"lisai[qt]"` | Embeddable Qt widgets; host provides its Qt binding |
 | `"lisai[full]"` | Scientific training, preprocessing and evaluation |
 | `"lisai[app]"` | Complete standalone app (Qt, full scientific extras, PySide6 and QDarkStyle) |
+| `"lisai[metrics]"` | Optional Fourier ring correlation (FRC) analysis dependency |
 | `"lisai[dev]"` | Standalone app plus development, test and build tools |
 
 ## Standalone
@@ -80,7 +84,28 @@ The plugin does not automatically install dependencies or modify drivers.
 
 ## Development
 
-From the repository, install `python -m pip install -e ".[dev]"`.
-For an existing Conda environment, inspect the dependencies first and preserve
-its compatible PyTorch build. The supplied Conda environment files are examples,
-not universal GPU compatibility guarantees. See [developer testing](development/testing.md).
+Use a dedicated Python environment, separate from ImSwitch. Install the
+appropriate PyTorch build first if GPU acceleration is needed. From the
+repository root:
+
+```bash
+python -m pip install -e ".[dev]"
+python -m pip check
+python -m pytest -q
+```
+
+The `dev` extra in `pyproject.toml` contains the development dependencies.
+Reinstall it after dependency changes. No separate requirements or Conda YAML
+file is needed. See [developer testing](development/testing.md).
+
+## Publication and research scripts
+
+The [publication directory](../publication/README.md) contains the historical
+Conda environment files, figure scripts and plotting utilities. These files
+are for publication-related research only, not current release installation or
+development. The current optional FRC extra (`lisai[metrics]`, using
+`frc>=0.2.0`) is independent of the historical publication environment.
+Numerical equivalence with the earlier FRC implementation has not been verified.
+Older scripts under `src/scripts/preprocess/` that import `cv2` need OpenCV
+installed separately. Neither FRC nor OpenCV is needed by the standard LISAI
+runtime or app.

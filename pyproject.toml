@@ -45,10 +45,10 @@ full = [
   "matplotlib",
   "scikit-image",
   "scikit-learn",
-  "opencv-python",
   "pillow",
   "pystackreg",
 ]
+metrics = ["frc>=0.2.0"]
 # The standalone app includes the scientific features exposed by its GUI.
 # Embedding hosts install qt (and optionally full), not app.
 app = ["lisai[qt,full]", "PySide6", "qdarkstyle>=3.2"]
@@ -75,7 +75,7 @@ include = ["lisai*", "lisai_runner*"]
 target-version = "py310"
 line-length = 100
 exclude = [
-  "graphs",
+  "publication",
   ".git",
   ".venv",
   "build",

@@ -8,12 +8,20 @@
 /configs/inference/
 /configs/schema/
 
-# Keep graph development private except publication scripts/utilities
-graphs/*
-!graphs/paper/
-!graphs/paper/**
-!graphs/utils/
-!graphs/utils/**
+# Keep publication development private except shared reproducibility resources.
+/publication/*
+!/publication/README.md
+!/publication/environment/
+/publication/environment/*
+!/publication/environment/environment.cpu.yml
+!/publication/environment/environment.cuda.yml
+!/publication/figures/
+!/publication/figures/**
+!/publication/utils/
+!/publication/utils/**
+
+# Protect private files left in the former graph directory on existing checkouts.
+/graphs/
 
 # zenodo upload helpers scripts with private access token
 src/scripts/release/find_bucket_url.py

@@ -148,13 +148,3 @@ def test_prepared_dataset_requires_explicit_advanced_reprocessing(app, settings,
     assert panel.prepare_dataset_combo.count() == 0
     assert panel._preview is None
     panel.close()
-
-
-def test_legacy_embedded_preparation_compatibility_retained(app, settings):
-    _import(settings, "existing")
-    panel = DatasetPreparationWidget(settings, management_only=False)
-    panel.dataset_combo.setCurrentText("existing")
-    assert panel.sections.count() == 3
-    assert panel.dataset_name == "existing"
-    assert panel.sections.tabText(2).startswith("3")
-    panel.close()

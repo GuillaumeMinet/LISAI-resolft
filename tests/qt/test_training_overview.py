@@ -20,9 +20,7 @@ from lisai.application import (
 from lisai.app.main_window import LisaiMainWindow
 from lisai.infra.paths import Paths
 from lisai.data.dataset_registry import save_dataset_registry
-from lisai.qt.training.data_panels import (
-    QuickTrainingDataWidget, BenchmarkTrainingDataWidget, QuickRestorationPanel,
-)
+from lisai.qt.training.data_panels import QuickTrainingDataWidget
 
 
 @pytest.fixture(scope="module")
@@ -92,7 +90,6 @@ def test_one_recording_cannot_create_quick_hdn_snapshot(app, setup):
 def test_workflow_overviews_edit_independently(app, setup, monkeypatch):
     settings, path = setup
     window = LisaiMainWindow(settings)
-    assert window.training.workflow.count() == 3
     assert window.training.monitor.session is window.session
     quick = window.training.quick
     benchmark = window.training.benchmark
@@ -108,7 +105,6 @@ def test_workflow_overviews_edit_independently(app, setup, monkeypatch):
     assert quick.configuration.document.read_field(("training", "n_epochs")) == 7
     assert benchmark.configuration.document.read_field(("training", "n_epochs")) != 7
     assert "7 epochs" in quick.config_card.summary.text()
-    assert "Start training" == quick.start_button.text()
     assert not quick.start_button.isEnabled()
     monkeypatch.setattr(QtWidgets.QMessageBox, "question", lambda *a, **k: QtWidgets.QMessageBox.No)
     window.close()

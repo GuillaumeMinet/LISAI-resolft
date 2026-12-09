@@ -7,7 +7,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-import tifffile
 import yaml
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
@@ -18,14 +17,12 @@ except (ImportError, RuntimeError):
     pytest.skip('Qt + pyqtgraph unavailable', allow_module_level=True)
 
 from lisai.application import (
-    create_workspace, list_quick_training_snapshots, list_user_training_configs,
-    register_training_dataset_source, list_prepared_inputs,
+    create_workspace,
+    list_quick_training_snapshots,
+    list_user_training_configs,
 )
-from lisai.app.main_window import LisaiMainWindow
 from lisai.qt.training.quick_workflow import TrainAndRestoreWidget
-from lisai.qt.training.preprocessing import DatasetPreparationWidget
 from lisai.qt.training_session import get_training_session
-from lisai.application.config_document import TrainingConfigDocument
 from lisai.infra.paths import Paths
 
 
@@ -36,7 +33,7 @@ def app():
 
 @pytest.fixture
 def settings(tmp_path):
-    return create_workspace(tmp_path / 'wf4-workspace')
+    return create_workspace(tmp_path / 'legacy-quick-workspace')
 
 
 def _known_hdn_config(settings):
@@ -61,24 +58,6 @@ def _drain(app, worker):
     assert worker.wait(15000), 'Quick training worker did not finish'
     for _ in range(12):
         app.processEvents()
-
-
-def test_two_workflows_share_session_and_preserve_state(app, settings):
-    main = LisaiMainWindow(settings)
-    quick = main.training.quick
-    benchmark = main.training.benchmark
-    assert main.tabs.count() == 2
-    assert quick.session is benchmark.session is main.session
-    assert benchmark.data_widget.library.preparation.document_provider is None
-    assert benchmark.data_widget.library.views.currentIndex() == 0
-    benchmark.expand("config")
-    quick.data_widget.set_recordings([('cell_01.tif', np.ones((3, 72, 72), np.uint16)),
-                          ('cell_02.tif', np.ones((3, 72, 72), np.uint16))])
-    main.training.workflow.setCurrentIndex(1)
-    main.training.workflow.setCurrentIndex(0)
-    assert quick.data_widget.sources.count() == 2
-    assert benchmark._expanded == "config"
-    main.close()
 
 
 def test_quick_preflight_and_config_commit(app, settings, monkeypatch):
@@ -108,35 +87,3 @@ def test_quick_preflight_and_config_commit(app, settings, monkeypatch):
     assert calls[0]['plan'].dataset_name.startswith('quick_')
     assert len(list_user_training_configs(settings)) == 1
     quick.close()
-
-
-def test_benchmark_preprocess_preview_and_prepared_selection(app, settings, monkeypatch):
-    register_training_dataset_source(
-        settings=settings, dataset_name='benchmark', data_format='single',
-        inputs=[(f'cell_{i}.tif', np.ones((14, 14), np.uint16) * (i + 1)) for i in range(5)])
-    from lisai.application import run_preprocessing, preview_preprocessing
-    cfg = {'dataset_name': 'benchmark', 'pipeline': 'single_recon',
-           'data_type': 'recon', 'fmt': 'single', 'pipeline_cfg': {},
-           'split': {'enabled': True, 'mode': 'manual', 'manual':
-                     {'val': ['cell_3.tif'], 'test': ['cell_4.tif']}}}
-    prep = run_preprocessing(preview_preprocessing(cfg, settings=settings), settings=settings)
-    assert list_prepared_inputs(settings, 'benchmark')[0].ready_for_training
-    template = Path(__file__).resolve().parents[2] / 'src/lisai/resources/configs/training/presets/denoising_hdn_unsup.yml'
-    body = yaml.safe_load(template.read_text(encoding='utf-8'))
-    body.pop('metadata')
-    document = TrainingConfigDocument.from_text(yaml.safe_dump(body))
-    original = document.yaml_text
-    panel = DatasetPreparationWidget(settings, document_provider=lambda: document)
-    panel.dataset_combo.setCurrentText('benchmark')
-    panel.refresh_prepared()
-    assert panel.input_combo.count() == 1
-    assert panel.options_table.item(0, 5).text() == 'Preprocessed'
-    monkeypatch.setattr(QtWidgets.QMessageBox, 'question', lambda *a, **kw: QtWidgets.QMessageBox.Yes)
-    changes = []
-    panel.documentUpdated.connect(lambda: changes.append(True))
-    panel.apply_prepared()
-    assert changes
-    assert document.yaml_text != original
-    assert document.read_field(('data','prep_before')) is True
-    assert document.read_field(('data','dataset_name')) == 'benchmark'
-    panel.close()

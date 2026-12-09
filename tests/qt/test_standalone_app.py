@@ -54,20 +54,12 @@ def _run_events(qapp, thread):
 
 def test_standalone_composes_reusable_training_and_inference(qapp, settings):
     window = LisaiMainWindow(settings)
-    assert window.tabs.count() == 2
-    assert [window.tabs.tabText(i) for i in range(2)] == ["Training", "Inference"]
-    assert window.tabs.widget(0) is window.training
-    assert window.tabs.widget(1) is window.inference
-    assert str(settings.WORKSPACE_ROOT) in window.workspace_label.text()
-    window.tabs.setCurrentIndex(1)
-    window.tabs.setCurrentIndex(0)
-    assert window.training.session is window.session
-    assert window.training.quick.session is window.session
-    assert window.training.benchmark.session is window.session
-    assert window.training.workflow.count() == 3
-    assert window.training.workflow.tabText(0) == "Train and Restore"
-    assert window.training.workflow.tabText(1) == "Develop and Benchmark"
-    assert window.training.workflow.tabText(2) == "Jobs"
+    assert window.tabs.indexOf(window.training) >= 0
+    assert window.tabs.indexOf(window.inference) >= 0
+    assert window.tabs.indexOf(window.noise_models) >= 0
+    window.tabs.setCurrentWidget(window.inference)
+    window.tabs.setCurrentWidget(window.training)
+    assert window.training.quick.session is window.training.benchmark.session is window.session
     window.close()
 
 
@@ -182,7 +174,7 @@ def test_internal_model_manager_and_workspace_switch_clear_state(qapp, settings,
     page.close()
 
 
-def test_workspace_switch_constructs_training_with_widget_parent(qapp, settings, tmp_path, monkeypatch):
+def test_workspace_switch_resets_training_selection(qapp, settings, tmp_path, monkeypatch):
     other = create_workspace(tmp_path / "next_workspace")
     window = LisaiMainWindow(settings)
     monkeypatch.setattr(
@@ -193,6 +185,6 @@ def test_workspace_switch_constructs_training_with_widget_parent(qapp, settings,
     window.change_workspace()
     assert window.settings.WORKSPACE_ROOT == other.WORKSPACE_ROOT
     assert window.tabs.currentIndex() == 1
-    assert window.training.parent() is window.tabs
+    assert window.tabs.indexOf(window.training) >= 0
     assert window.training.benchmark.data_widget.selection is None
     window.close()

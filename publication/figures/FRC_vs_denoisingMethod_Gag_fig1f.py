@@ -12,59 +12,48 @@ import matplotlib.pyplot as plt
 from scipy.ndimage import gaussian_filter
 
 from lisai.data.utils import crop_center
-from graphs.utils.eval_folder import EvalSource, discover_evaluations
-from graphs.utils.eval_outputs import prepare_comparison_outputs
-from graphs.utils.paths import get_saved_graphs_dir
+from publication.utils.eval_folder import EvalSource, discover_evaluations, discover_external_evaluations
+from publication.utils.eval_outputs import prepare_comparison_outputs
+from publication.utils.paths import get_saved_graphs_dir
 
 
 # data selection
-dataset_name = "gag_live_tl_highON"
-model_subfolder = "Upsamp"
-run_names = [
-    "CL1_Upsamp05_biggerNet_01",
-    "CL1_Upsamp2_biggerNet_02"
-]
-
-evaluation_source = EvalSource.dataset("gag_live_upsamp_eval")
+dataset_name = "gag_live_tl_lowON"
+model_subfolder = "HDN"
+lisai_run_name = "HDN_betaKL045_00"
+external_run_names = ["SN2N_Gag", "N2V_Gag"]
+evaluation_source = EvalSource.dataset("gag_live_denoise_eval")
 checkpoint = "best"
 
-crop_size = None
+crop_size = 1200
 smooth_gt = True
 
 # figure parameters
+conditions = ["RESOLFT 90%", "Confocal", "HDN", "SN2N", "N2V"]
+colors_list = ["black", "grey", "#2e2585ff", "#48bda6ff", "#337538ff"]
 show_figure = True
-include_legend=False
-colors_list = ["black", "grey", "#a70048ff", "#0000ffff"]
-linewidth = 0.4
-figure_size = (1, 1)
-fontsize = 5.5
+linewidth = 2
+figure_size = (5, 5)
+fontsize = 20
 
 # saving parameters
 save_figure = True
 save_folder = get_saved_graphs_dir()
-save_title = "Upsamp_FRC_vs_Sampling_vs_Conf_Gag.svg"
+save_title = "Denoising_FRC_vs_Method_unsup_Gag.svg"
 
 
-# find and align evaluations
-evaluations = discover_evaluations(
-    dataset=dataset_name, 
-    model_subfolder=model_subfolder, 
-    run_names=run_names,
-    source=evaluation_source,
-    checkpoint=checkpoint
-)
+# discover LISAI + imported external evaluations
+hdn_evaluation = discover_evaluations(dataset=dataset_name, model_subfolder=model_subfolder,
+                                      run_names=[lisai_run_name], source=evaluation_source,
+                                      checkpoint=checkpoint)[0]
+external_evaluations = discover_external_evaluations(dataset=dataset_name, run_names=external_run_names,
+                                                      source=evaluation_source)
+external_by_name = {evaluation.name: evaluation for evaluation in external_evaluations}
+sn2n_evaluation = external_by_name["SN2N_Gag"]
+n2v_evaluation = external_by_name["N2V_Gag"]
 
-if any(evaluation.sampling_ratio is None for evaluation in evaluations):
-    for evaluation in evaluations:
-        print(evaluation.name, evaluation.sampling_ratio)
-    raise ValueError("Could not determine sampling ratio for one or more runs.")
-
-evaluations.sort(key=lambda evaluation: evaluation.sampling_ratio)
-
-run_conditions = [f"S={evaluation.sampling_ratio:g}" for evaluation in evaluations]
-
-conditions = ["GT", "Confocal"] + run_conditions
-
+evaluations = [hdn_evaluation, sn2n_evaluation, n2v_evaluation]
+prediction_conditions = ["HDN", "SN2N", "N2V"]
 comparison = prepare_comparison_outputs(evaluations)
 
 frc_curves = {cond: [] for cond in conditions}
@@ -75,12 +64,14 @@ std_frc_curves = {cond: [] for cond in conditions}
 def add_frc(arr, cond):
     if crop_size is not None: 
         arr = crop_center(arr, crop_size)
-    if cond == "GT" and smooth_gt: 
-        arr = gaussian_filter(arr, sigma=0.3, radius=3)
-    if cond in ("GT","Confocal"): 
+    if cond == "RESOLFT 90%" and smooth_gt: 
+        arr = gaussian_filter(arr, sigma=0.5, radius=3)
+    if cond in ("Confocal"): 
         arr[arr < 0] = 0
+
     arr = (arr - np.mean(arr)) / np.std(arr)
     arr = arr - np.min(arr)
+    
     arr = frc.util.apply_tukey(arr)
     frc_curve = frc.one_frc(arr)
     if np.isnan(frc_curve).any():
@@ -90,27 +81,27 @@ def add_frc(arr, cond):
     return True
 
 
-# GT and confocal are dataset data, identical across aligned runs: load once
+# GT and confocal belong to the evaluation dataset: load once from aligned items
 count_gt = 0
 count_conf = 0
 img_size = None
-for item in comparison.items_for(evaluations[0]):
+for item in comparison.items_for(hdn_evaluation):
     gt_frames, _ = item.load_gt_pred()
     conf_frames = item.load_aux_data("conf")
     if len(gt_frames) != len(conf_frames): 
         raise ValueError("GT and confocal sample counts do not match.")
     for gt, conf in zip(gt_frames, conf_frames):
         img_size = crop_center(gt, crop_size).shape if crop_size is not None else gt.shape
-        count_gt += int(add_frc(gt, "GT"))
+        count_gt += int(add_frc(gt, "RESOLFT 90%"))
         count_conf += int(add_frc(conf, "Confocal"))
-print(f"GT: #{count_gt} files")
+print(f"RESOLFT 90%: #{count_gt} files")
 print(f"Confocal: #{count_conf} files")
 
 
-# predictions
-for evaluation, cond in zip(evaluations, run_conditions):
+# predictions from the LISAI run and imported external runs
+for evaluation, cond in zip(evaluations, prediction_conditions):
     count = 0
-    print(f"\n{cond}: {evaluation.run.name}")
+    print(f"\n{cond}: {evaluation.name}")
     print(f"  {evaluation.folder}")
     for item in comparison.items_for(evaluation):
         _, pred_frames = item.load_gt_pred()
@@ -134,23 +125,23 @@ for cond, color in zip(conditions, colors_list):
     xs_pix = np.arange(len(frc_curve)) / img_size[0]
     xs_nm_freq = xs_pix * scale
     ax.plot(xs_nm_freq, frc_curve, label=cond, linewidth=linewidth, color=color)
-    ax.fill_between(xs_nm_freq, frc_curve - std_curve, frc_curve + std_curve, alpha=0.3, color=color, linewidth=0)
-if include_legend:
-    plt.legend()
+    ax.fill_between(xs_nm_freq, frc_curve - std_curve, frc_curve + std_curve,
+                    alpha=0.3, color=color, linewidth=0)
 
-ticks_prms = {"labelsize": fontsize, "width": 0.7, "length": 2}
+
+ticks_prms = {"labelsize": fontsize, "width": 2, "length": 8}
 ax.set_xlabel("Spatial frequency (µm$^{-1}$)", fontsize=fontsize)
 ax.set_ylabel("Correlation", fontsize=fontsize)
 ax.set_xlim(0, 15)
 ax.set_ylim(0, 1)
 ax.set_xticks([0, 5, 10, 15])
-ax.set_yticks([0, 0.5, 1])
 ax.tick_params(axis="x", which="major", **ticks_prms)
 ax.tick_params(axis="y", which="major", **ticks_prms)
 ax.spines["top"].set_visible(False)
 ax.spines["right"].set_visible(False)
-ax.spines["left"].set_linewidth(0.7)
-ax.spines["bottom"].set_linewidth(0.7)
+ax.spines["left"].set_linewidth(2)
+ax.spines["bottom"].set_linewidth(2)
+ax.legend()
 
 if show_figure: 
     plt.show()

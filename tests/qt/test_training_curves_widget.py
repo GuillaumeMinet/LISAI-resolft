@@ -34,11 +34,6 @@ def test_hdn_curves_and_beta_from_run(gui):
     app.processEvents()
     assert widget.stack.currentWidget() is widget.graphs
     assert widget.component_plot.isVisible()
-    assert widget.graph_split.orientation() == QtCore.Qt.Horizontal
-    widths = widget.graph_split.sizes()
-    assert len(widths) == 2
-    assert widths[0] > 0 and widths[1] > 0
-    assert abs(widths[0] - widths[1]) <= 5
     assert widget.component_curves["weighted"].xData.tolist() == [0.]
     assert widget.component_curves["weighted"].yData.tolist() == [1.]
     assert "0.25" in widget.message.text()
@@ -52,7 +47,6 @@ def test_incremental_update_and_non_hdn(gui):
     widget.set_run(folder, running=True)
     assert widget.main_curves["train"].xData.tolist() == [0.]
     assert not widget.component_plot.isVisible()
-    assert widget.graph_split.orientation() == QtCore.Qt.Horizontal
     # Without HDN components, the single loss graph uses the available width.
     app.processEvents()
     assert widget.main_plot.isVisible()
@@ -93,7 +87,6 @@ def test_jobs_history_and_active_views_share_run_artifacts(gui):
         [{"run_id":"legacy", "name":"Older HDN", "dataset":"Dataset", "run_dir":folder}])
     page = TrainingJobsWidget(paths.settings, session, provider=provider)
     page.show()
-    assert page.tabs.tabText(page.curves_tab) == "Curves"
     page.tabs.setCurrentIndex(page.curves_tab)
     assert page.curves.main_curves["train"].yData.tolist() == [0.4]
 

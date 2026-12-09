@@ -23,7 +23,8 @@ from pathlib import Path
 
 BLOCKED = {
     "matplotlib", "sklearn", "skimage", "PIL", "torchvision",
-    "cv2", "h5py", "tensorboard", "pystackreg",
+    "cv2", "tensorboard", "pystackreg", "frc", "imswitch",
+    "qtpy", "pyqtgraph", "PySide6", "PyQt5", "PyQt6", "ruamel", "qdarkstyle",
 }
 
 
@@ -38,9 +39,19 @@ sys.meta_path.insert(0, RejectOptionalImports())
 # Imports may read installed package resources but must not create/choose workspaces.
 for module in (
     "lisai", "lisai.api", "lisai.cli", "lisai.promoted_models.package",
+    "lisai.application", "lisai.application.runs", "lisai.app",
+    "lisai.qt.inference", "lisai.qt.inference.alignment",
     "lisai.evaluation.run_apply_model", "lisai.models.lvae", "lisai.models.unet_rcan",
 ):
     importlib.import_module(module)
+
+from lisai.app.__main__ import main as app_main
+try:
+    app_main(["--help"])
+except SystemExit as exc:
+    assert exc.code == 0
+else:
+    raise AssertionError("App help did not exit")
 
 from lisai import train, predict
 from lisai.cli import build_parser, main
@@ -71,7 +82,7 @@ with tempfile.TemporaryDirectory() as folder:
             os.environ.pop("LISAI_HOME", None)
         else:
             os.environ["LISAI_HOME"] = old
-print("M3A_BASE_IMPORTS_OK")
+print("BASE_IMPORTS_OK")
 '''
 
 
@@ -90,7 +101,7 @@ def test_base_imports_cli_and_workspace_without_full_deps(tmp_path: Path):
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "M3A_BASE_IMPORTS_OK" in result.stdout
+    assert "BASE_IMPORTS_OK" in result.stdout
 
 
 @pytest.mark.parametrize("shape", [(2, 3, 8, 8), (1, 5, 10, 12)])

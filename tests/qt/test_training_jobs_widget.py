@@ -12,7 +12,6 @@ from lisai.application.jobs import LocalTrainingJobs
 from lisai.application.workspace import create_workspace
 from lisai.qt.training.jobs import TrainingJobsWidget
 from lisai.qt.training_session import get_training_session
-from lisai.app.training_page import StandaloneTrainingPage
 
 
 @pytest.fixture
@@ -25,19 +24,6 @@ def job_ui(tmp_path):
     yield app, settings, session
     if session.has_started and not session.is_active():
         session.reset_for_new_training()
-
-
-def test_one_monitor_and_truthful_empty_ui(job_ui):
-    _app, settings, session = job_ui
-    page = StandaloneTrainingPage(settings, session=session)
-    assert page.monitor is page.jobs.monitor
-    assert len(page.findChildren(type(page.monitor))) == 1
-    assert page.jobs.job_list.count() == len(page.jobs.provider.jobs())
-    assert page.jobs.tabs.tabText(1) == "Curves"
-    assert "not connected" in page.jobs.tabs.widget(2).findChildren(QtWidgets.QLabel)[1].text()
-    page.open_jobs()
-    assert page.workflow.currentWidget() is page.jobs
-    page.close()
 
 
 def test_job_list_history_real_log_stop_gates_and_clearing(job_ui, tmp_path, monkeypatch):

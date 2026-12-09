@@ -2,11 +2,7 @@
 from __future__ import annotations
 
 import json
-import os
-import subprocess
-import sys
 from datetime import datetime, timezone
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -235,16 +231,6 @@ def test_save_does_not_touch_existing_file_on_validation_failure(tmp_path):
                              provenance=InferenceProvenance("raw.tif", "model"),
                              overwrite=True)
     assert output.read_bytes() == b"original"
-
-
-def test_application_import_in_clean_interpreter_without_qt(tmp_path):
-    script = ("import sys; from lisai.application import resolve_inference_selection, "
-              "load_inference_tiff; assert 'qtpy' not in sys.modules; "
-              "assert 'imswitch' not in sys.modules")
-    env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[2] / "src")}
-    result = subprocess.run([sys.executable, "-c", script], capture_output=True,
-                            text=True, env=env)
-    assert result.returncode == 0, result.stderr
 
 
 def test_hdn_execution_options_are_forwarded_in_selection(settings):

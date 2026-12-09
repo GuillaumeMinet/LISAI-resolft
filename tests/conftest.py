@@ -47,14 +47,9 @@ def settings_factory(tmp_path):
 
 @pytest.fixture
 def settings(settings_factory):
-    selected = settings_factory("default")
-    # Legacy-default CLI tests need the shipped preset/config directory tree.
-    for name in ("training", "preprocess", "inference", "schema"):
-        source = ROOT / "configs" / name
-        if source.exists():
-            shutil.copytree(source, selected.CONFIGS_ROOT / name)
-            shutil.copytree(source, selected.WORKSPACE_ROOT / "configs" / name)
-    return selected
+    # Packaged presets come from lisai.resources. Never copy a developer's
+    # private experiment configurations from the checkout into tests.
+    return settings_factory("default")
 
 
 @pytest.fixture
@@ -67,12 +62,22 @@ def global_settings(settings):
     return settings
 
 @pytest.fixture(autouse=True)
-def _legacy_default_cli_config(settings, monkeypatch):
+def _legacy_default_cli_config(request, monkeypatch):
     """Give legacy boundary-only defaults a temporary config tree per test.
 
     Unlike the former session fixture, this never writes local_config.yml into
     the checkout. Import-safety is checked separately in a clean subprocess.
     """
+    # These numerical suites use explicit arrays/models, not CLI selection.
+    # Keep the compatibility default for other tests until they are migrated.
+    if request.node.path.name in {
+        "test_hdn_core_optimization.py", "test_input_normalization.py",
+        "test_merge.py",
+    } and "settings" not in request.fixturenames:
+        monkeypatch.delenv("LISAI_HOME", raising=False)
+        monkeypatch.delenv("LISAI_CONFIG_ROOT", raising=False)
+        return
+    settings = request.getfixturevalue("settings")
     import importlib
 
     settings_module = importlib.import_module("lisai.config.settings")

@@ -7,14 +7,17 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import tifffile
 import yaml
 
 from lisai.application import (
     QuickTrainingRequest, TrainingConfigDocument, TrainingSetupDraft,
-    create_quick_training_snapshot, create_workspace, preview_quick_training,
+    compose_training_setup, create_quick_training_snapshot, create_workspace, preview_quick_training,
+    revalidate_training_setup, select_prepared_training_data,
     preview_training_draft, revalidate_training_draft, submit_training_draft,
     validate_quick_training_preflight, validate_training_submission,
 )
+from lisai.data.dataset_registry import save_dataset_registry
 from lisai.infra.paths import Paths
 from lisai_runner.queue.storage import default_queue_root, discover_jobs
 
@@ -147,10 +150,6 @@ def test_isolated_workflow_drafts(env):
 
 
 def test_benchmark_draft_reuses_prepared_selection_and_shared_submissions(env):
-    import tifffile
-    from lisai.application import select_prepared_training_data
-    from lisai.data.dataset_registry import save_dataset_registry
-
     settings, _, source = env
     paths = Paths(settings)
     root = paths.dataset_preprocess_dir(dataset_name="benchmark", data_type="recon")
@@ -171,7 +170,106 @@ def test_benchmark_draft_reuses_prepared_selection_and_shared_submissions(env):
     preview = preview_training_draft(draft, settings=settings)
     assert yaml.safe_load(preview.effective_yaml)["data"]["dataset_name"] == "benchmark"
     assert yaml.safe_load(preview.effective_yaml)["training"]["n_epochs"] == 13
+    original = source.read_bytes()
     submission = submit_training_draft(draft, preview, settings=settings)
     assert submission.config_path.is_file()
-    assert source.read_text() != preview.effective_yaml
+    assert source.read_bytes() == original
+    assert yaml.safe_load(submission.config_path.read_text(encoding="utf-8"))["training"]["n_epochs"] == 13
     assert discover_jobs(queue_root=default_queue_root(paths=paths)) == ((), ())
+
+
+def _benchmark_setup(tmp_path, *, paired=False):
+    settings = create_workspace(tmp_path / "ws")
+    paths = Paths(settings)
+    root = paths.dataset_preprocess_dir(dataset_name="benchmark", data_type="recon")
+    for folder in (["resolft", "conf"] if paired else ["resolft"]):
+        for split in ("train", "val"):
+            location = root / folder / split
+            location.mkdir(parents=True, exist_ok=True)
+            for index in range(2):
+                tifffile.imwrite(location / f"{index}.tif", np.ones((3, 128, 128), np.uint16),
+                                 photometric="minisblack", metadata={"axes": "TYX"})
+    save_dataset_registry({"benchmark": {
+        "usage": "training", "format": "timelapse", "for_training": True,
+        "defaults": {"recon": {"input": "resolft", "target": "conf" if paired else None}},
+        "structure": {"recon": ["resolft", "conf"] if paired else ["resolft"]},
+    }}, paths.dataset_registry_path())
+    sample = Path(__file__).resolve().parents[2] / "src/lisai/resources/configs/training/examples/vim_upsamp_singleframe.yml"
+    body = yaml.safe_load(sample.read_text(encoding="utf-8"))
+    body["experiment"]["exp_name"] = "unsaved_training_test"
+    body["data"]["dataset_name"] = "irrelevant_dataset"
+    body["data"]["input"] = "wrong_input"
+    body["training"]["n_epochs"] = 17
+    base = "# Original scientific recipe\n" + yaml.safe_dump(body, sort_keys=False)
+    return settings, paths, base
+
+
+def test_stale_text_and_prepared_selection_are_rejected(tmp_path):
+    settings, paths, base = _benchmark_setup(tmp_path)
+    selected = select_prepared_training_data(settings, "benchmark", data_type="recon", input_key="resolft")
+    preview = compose_training_setup(settings=settings, config_text=base, selection=selected)
+    with pytest.raises(RuntimeError, match="changed since preview"):
+        revalidate_training_setup(preview, settings=settings, config_text=base + "\n# change", selection=selected)
+    with pytest.raises(RuntimeError, match="changed since preview"):
+        revalidate_training_setup(preview, settings=settings, config_text=base, selection=None)
+    file = paths.dataset_preprocess_dir(dataset_name="benchmark", data_type="recon") / "resolft" / "val" / "0.tif"
+    file.unlink()
+    with pytest.raises(RuntimeError, match="changed since selection"):
+        revalidate_training_setup(preview, settings=settings, config_text=base, selection=selected)
+
+
+def test_unsupervised_and_supervised_target_mismatch(tmp_path):
+    settings, _, base = _benchmark_setup(tmp_path, paired=True)
+    paired = select_prepared_training_data(settings, "benchmark", data_type="recon",
+                                           input_key="resolft", target_key="conf")
+    with pytest.raises(ValueError, match="unsupervised"):
+        compose_training_setup(settings=settings, config_text=base, selection=paired)
+    no_target = select_prepared_training_data(settings, "benchmark", data_type="recon",
+                                              input_key="resolft")
+    authored = yaml.safe_load(base)
+    authored["experiment"]["task"] = {"name": "denoising_hdn", "supervised": True}
+    with pytest.raises(ValueError, match="explicit GT"):
+        compose_training_setup(settings=settings, config_text=yaml.safe_dump(authored),
+                               selection=no_target)
+
+
+def test_overwrite_mode_rejected_without_emitting_submission(tmp_path):
+    settings, paths, base = _benchmark_setup(tmp_path)
+    selection = select_prepared_training_data(settings, "benchmark", data_type="recon",
+                                              input_key="resolft")
+    authored = yaml.safe_load(base)
+    authored["experiment"]["overwrite"] = True
+    with pytest.raises(ValueError, match="overwrite"):
+        compose_training_setup(settings=settings, config_text=yaml.safe_dump(authored), selection=selection)
+    assert not (default_queue_root(paths=paths) / "submitted_configs").exists()
+
+
+def test_root_level_prepared_output_can_be_composed(tmp_path):
+    settings, paths, base = _benchmark_setup(tmp_path)
+    root = paths.dataset_preprocess_dir(dataset_name="rootcase", data_type="recon")
+    for split in ("train", "val"):
+        folder = root / split
+        folder.mkdir(parents=True)
+        tifffile.imwrite(folder / "cell.tif", np.ones((3, 128, 128), np.uint16),
+                         photometric="minisblack", metadata={"axes": "TYX"})
+    registry = {
+        "rootcase": {"usage": "training", "format": "timelapse",
+                     "defaults": {"recon": {"input": ""}},
+                     "structure": {"recon": [""]}},
+    }
+    save_dataset_registry(registry, paths.dataset_registry_path())
+    selected = select_prepared_training_data(settings, "rootcase", data_type="recon", input_key="main")
+    preview = compose_training_setup(settings=settings, config_text=base, selection=selected)
+    assert yaml.safe_load(preview.yaml_text)["data"]["input"] == ""
+    assert preview.plan.dataset_name == "rootcase"
+
+
+def test_continue_and_retrain_require_existing_origin(tmp_path):
+    settings, _, base = _benchmark_setup(tmp_path)
+    selected = select_prepared_training_data(settings, "benchmark", data_type="recon", input_key="resolft")
+    for mode in ("continue_training", "retrain"):
+        authored = yaml.safe_load(base)
+        authored["experiment"]["mode"] = mode
+        authored["experiment"]["origin_run_dir"] = str(tmp_path / "no_such_run")
+        with pytest.raises((FileNotFoundError, ValueError)):
+            compose_training_setup(settings=settings, config_text=yaml.safe_dump(authored), selection=selected)

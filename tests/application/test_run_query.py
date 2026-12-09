@@ -95,19 +95,3 @@ def test_stale_running_is_display_only(settings):
 def test_recent_limit_rejects_invalid_values(bad):
     with pytest.raises(ValueError, match="recent"):
         RunFilters(recent=bad)
-
-
-def test_query_import_does_not_require_qt():
-    import os
-    import subprocess
-    import sys
-    from pathlib import Path
-
-    root = Path(__file__).resolve().parents[2]
-    env = dict(os.environ, PYTHONPATH=str(root / "src"))
-    run = subprocess.run(
-        [sys.executable, "-c", "import sys; import lisai.application.runs; "
-         "assert 'qtpy' not in sys.modules; assert 'PySide6' not in sys.modules"],
-        env=env, capture_output=True, text=True, check=False,
-    )
-    assert run.returncode == 0, run.stderr

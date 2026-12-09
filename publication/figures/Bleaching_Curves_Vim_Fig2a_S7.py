@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.legend import Legend
 
-from graphs.utils.paths import get_saved_graphs_dir
+from publication.utils.paths import get_saved_graphs_dir
 from lisai.infra.paths import Paths
 from lisai.config.settings import load_default_settings
 

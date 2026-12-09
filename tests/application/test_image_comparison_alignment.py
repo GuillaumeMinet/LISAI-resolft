@@ -1,10 +1,6 @@
 """Image comparison: frame mapping is verifiable even without Qt or pyqtgraph."""
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
-from pathlib import Path
 
 import pytest
 
@@ -67,16 +63,3 @@ def test_frame_index_count_validation():
         FrameAlignment.from_info(PredictionInfo((0,)), input_frames=0, output_frames=1)
     with pytest.raises(TypeError, match="PredictionInfo"):
         FrameAlignment.from_info(None, input_frames=1, output_frames=1)
-
-
-def test_optional_image_viewer_imports_are_lazy():
-    root = Path(__file__).resolve().parents[2]
-    subprocess.run(
-        [sys.executable, "-c", (
-            "import sys, lisai, lisai.application, lisai.qt.inference; "
-            "from lisai.qt.inference.alignment import FrameAlignment; "
-            "assert 'qtpy' not in sys.modules; "
-            "assert 'pyqtgraph' not in sys.modules"
-        )],
-        check=True, cwd=root, env={**os.environ, "PYTHONPATH": str(root / "src")},
-    )

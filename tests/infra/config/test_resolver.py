@@ -271,7 +271,7 @@ def test_resolve_config_dict_allows_format_from_output_override(monkeypatch: pyt
     assert cfg.data.data_format == "single"
 
 
-def test_resolve_config_dict_rejects_single_format_without_output_override(monkeypatch: pytest.MonkeyPatch, settings):
+def test_resolve_config_dict_accepts_legacy_yx_output_without_override(monkeypatch: pytest.MonkeyPatch, settings):
     monkeypatch.setattr(
         resolver_mod,
         "load_dataset_registry",
@@ -284,20 +284,20 @@ def test_resolve_config_dict_rejects_single_format_without_output_override(monke
         },
     )
 
-    with pytest.raises(ValidationError, match="data.data_format"):
-        resolve_config_dict(
-            {
-                "experiment": {"mode": "train", "exp_name": "single_axes_without_override"},
-                "routing": {"data_subfolder": "preprocess/recon"},
-                "data": {
-                    "dataset_name": "demo",
-                    "data_format": "single",
-                    "input": "inp_single",
-                },
-                "model": {"architecture": "unet", "parameters": {}},
+    resolved = resolve_config_dict(
+        {
+            "experiment": {"mode": "train", "exp_name": "single_axes_without_override"},
+            "routing": {"data_subfolder": "preprocess/recon"},
+            "data": {
+                "dataset_name": "demo",
+                "data_format": "single",
+                "input": "inp_single",
             },
-            stg=settings,
-        )
+            "model": {"architecture": "unet", "parameters": {}},
+        },
+        stg=settings,
+    )
+    assert resolved.data.data_format == "single"
 
 
 def test_resolve_config_dict_rejects_unregistered_prepared_dataset(monkeypatch: pytest.MonkeyPatch, settings):

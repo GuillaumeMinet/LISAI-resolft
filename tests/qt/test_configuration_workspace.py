@@ -9,7 +9,7 @@ import pytest
 pytest.importorskip("qtpy")
 from qtpy import QtWidgets
 
-from lisai.application import TrainingConfigDocument, create_workspace, list_config_sources
+from lisai.application import create_workspace, list_config_sources
 from lisai.qt.training.configuration_workspace import TrainingConfigurationWorkspace
 
 
@@ -48,8 +48,6 @@ def test_saved_browse_then_main_advanced_raw_edit_one_document(qapp, environment
     assert panel.source_list.count() >= 1
     _click_item(panel)
     assert panel.document.save_path == path
-    assert [panel.editor.tabs.tabText(i) for i in range(3)] == [
-        "Main parameters", "Advanced", "Raw YAML"]
     doc = panel.document
     changes = []
     panel.documentChanged.connect(lambda document: changes.append(document.yaml_text))
@@ -123,18 +121,6 @@ def test_invalid_raw_yaml_is_preserved_and_noise_tool_requests_host_navigation(q
     assert panel.use_noise_model("calibrated")
     assert panel.document.read_field(("noise_model", "name")) == "calibrated"
     panel.close()
-
-
-def test_independent_instances_preserve_drafts(qapp, environment):
-    settings, path = environment
-    quick = TrainingConfigurationWorkspace(settings, document=TrainingConfigDocument.open(settings, path))
-    benchmark = TrainingConfigurationWorkspace(settings, document=TrainingConfigDocument.open(settings, path))
-    quick.document.update_field(("training", "n_epochs"), 51)
-    quick.editor.refresh_document_view()
-    assert quick.document.read_field(("training", "n_epochs")) == 51
-    assert benchmark.document.read_field(("training", "n_epochs")) == 200
-    quick.close()
-    benchmark.close()
 
 
 def test_save_as_does_not_overwrite_source(qapp, environment, monkeypatch):

@@ -43,7 +43,7 @@ def _write_new(path: Path, content: str) -> bool:
     if path.exists():
         return False
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("x", encoding="utf-8") as stream:
+    with path.open("x", encoding="utf-8", newline="\n") as stream:
         stream.write(content)
     return True
 
@@ -160,11 +160,14 @@ class WorkspaceUpdateChange:
     def action(self) -> str:
         if self.previous is None:
             return "CREATE"
-        return "UNCHANGED" if self.previous == self.replacement else "REPLACE"
+        # Windows text-mode writes may differ only in newline convention.
+        # Keep the original bytes for backups and concurrent-edit detection.
+        same = self.previous.replace(b"\r\n", b"\n") == self.replacement.replace(b"\r\n", b"\n")
+        return "UNCHANGED" if same else "REPLACE"
 
     def diff(self) -> str:
-        old = self.previous.decode("utf-8").splitlines(keepends=True) if self.previous is not None else []
-        new = self.replacement.decode("utf-8").splitlines(keepends=True)
+        old = self.previous.decode("utf-8").replace("\r\n", "\n").splitlines(keepends=True) if self.previous is not None else []
+        new = self.replacement.decode("utf-8").replace("\r\n", "\n").splitlines(keepends=True)
         return "".join(difflib.unified_diff(
             old, new, fromfile=str(self.path) + " (current)",
             tofile=str(self.path) + " (proposed)",

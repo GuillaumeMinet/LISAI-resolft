@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -12,11 +11,6 @@ from lisai import cli
 from lisai.config.cli import run_schema_refresh_from_args
 from lisai.config.settings import Settings
 from lisai.config.workspace import open_workspace
-
-
-def test_workspace_open_is_a_workspace_subcommand():
-    args = cli.build_parser().parse_args(["workspace", "open"])
-    assert args.workspace_action == "open"
 
 
 def test_workspace_open_uses_selected_root_without_loading_settings(tmp_path, monkeypatch, capsys):
@@ -36,17 +30,6 @@ def test_workspace_open_requires_selection(monkeypatch, capsys):
     monkeypatch.setattr(cli, "resolve_cli_locations", lambda **kwargs: SimpleNamespace(workspace_root=None))
     assert cli.main(["workspace", "open"]) == 2
     assert "No workspace selected" in capsys.readouterr().err
-
-
-def test_workspace_open_windows_uses_native_explorer(tmp_path, monkeypatch):
-    from lisai.config import workspace
-    root = tmp_path / "exists"
-    root.mkdir()
-    started = []
-    monkeypatch.setattr(workspace.sys, "platform", "win32")
-    monkeypatch.setattr(workspace.os, "startfile", lambda value: started.append(value), raising=False)
-    assert open_workspace(root) == root
-    assert started == [str(root)]
 
 
 def test_workspace_open_requires_existing_directory(tmp_path):

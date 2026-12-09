@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from graphs.utils import run_selection
+from publication.utils import run_selection
 from lisai.config.settings import Settings
 from lisai.config.workspace import initialize_workspace
 from lisai.infra.paths import Paths

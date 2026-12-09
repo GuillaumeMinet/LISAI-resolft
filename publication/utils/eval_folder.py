@@ -9,7 +9,7 @@ from lisai.config import load_yaml
 from lisai.evaluation import EvalSource
 from lisai.runs.external import DiscoveredExternalRun, filter_external_runs, scan_external_runs
 
-from graphs.utils.run_selection import (
+from publication.utils.run_selection import (
     GraphRun,
     RunNames,
     discover_graph_runs,

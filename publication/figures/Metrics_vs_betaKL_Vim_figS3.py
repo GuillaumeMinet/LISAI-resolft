@@ -11,12 +11,12 @@ import numpy as np
 import matplotlib.pyplot as plt
 from scipy.ndimage import gaussian_filter
 
-from graphs.utils.calculate_metrics import calculate_metrics
-from graphs.utils.boxplot import box_plot as new_box_plot
-from graphs.utils.run_selection import discover_graph_runs
-from graphs.utils.eval_folder import EvalSource, resolve_evaluations
-from graphs.utils.eval_outputs import prepare_comparison_outputs
-from graphs.utils.paths import get_saved_graphs_dir
+from publication.utils.calculate_metrics import calculate_metrics
+from publication.utils.boxplot import box_plot as new_box_plot
+from publication.utils.run_selection import discover_graph_runs
+from publication.utils.eval_folder import EvalSource, resolve_evaluations
+from publication.utils.eval_outputs import prepare_comparison_outputs
+from publication.utils.paths import get_saved_graphs_dir
 
 # since this script is focused on unsupervised HDN,
 # metrics evaluation can be done on full dataset: training + val + test

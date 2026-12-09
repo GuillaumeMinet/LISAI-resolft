@@ -156,11 +156,6 @@ def test_runs_open_prints_run_folder_when_explorer_launch_fails(monkeypatch, tmp
     assert captured.out.strip().splitlines()[-1] == str(run_dir.resolve())
 
 
-def test_top_level_open_command_is_not_registered_anymore():
-    with pytest.raises(SystemExit):
-        root_cli.main(["open", "resume_me", "0"])
-
-
 def test_runs_open_rejects_split_run_name_and_index_selector():
     with pytest.raises(SystemExit) as exc_info:
         root_cli.main(["runs", "open", "resume_me", "0"])
