@@ -12,6 +12,15 @@ import sys
 from dataclasses import asdict, dataclass
 
 
+def default_inference_device() -> str:
+    """Select the available PyTorch backend for restoration."""
+    import torch
+
+    if torch.cuda.is_available():
+        return "cuda"
+    return "mps" if torch.backends.mps.is_available() else "cpu"
+
+
 @dataclass(frozen=True)
 class ComputeStatus:
     """Auto-device availability, not a guarantee of successful model inference."""
@@ -22,20 +31,23 @@ class ComputeStatus:
     cuda_runtime: str | None = None
     gpu_name: str | None = None
     cuda_test: str = "not run"
+    mps_test: str = "not run"
 
     @property
     def summary(self) -> str:
         if self.device == "cuda":
             return f"CUDA — {self.gpu_name or 'GPU detected'}"
+        if self.device == "mps":
+            return "MPS — Apple GPU"
         if self.device == "cpu":
-            return "CPU — CUDA unavailable"
+            return "CPU — no supported GPU detected"
         return "Compute device unavailable"
 
 
-def check_compute(*, test_cuda: bool = False) -> ComputeStatus:
-    """Inspect the same CUDA availability used by predict(device='auto').
+def check_compute(*, test_cuda: bool = False, test_mps: bool = False) -> ComputeStatus:
+    """Inspect the same backend availability used by predict(device='auto').
 
-    The optional test allocates only tiny tensors on the current CUDA device,
+    The optional test allocates only tiny tensors on the selected accelerator,
     runs a convolution and synchronizes. It does not change the default device,
     install dependencies, clear the host allocator, or select a workspace.
     """
@@ -46,26 +58,37 @@ def check_compute(*, test_cuda: bool = False) -> ComputeStatus:
     version = str(torch.__version__)
     runtime = torch.version.cuda
     name = None
+    device = "unknown"
     try:
-        if not torch.cuda.is_available():
+        device = default_inference_device()
+        if device == "cpu":
             detail = ("PyTorch is not a CUDA build." if runtime is None else
                       "CUDA is unavailable to PyTorch; check the NVIDIA driver and GPU visibility.")
             return ComputeStatus("cpu", detail, version, runtime)
-        if test_cuda:
-            name = torch.cuda.get_device_name()
+        test = test_cuda if device == "cuda" else test_mps
+        if test:
+            if device == "cuda":
+                name = torch.cuda.get_device_name()
             with torch.no_grad():
-                image = torch.ones((1, 1, 8, 8), device="cuda", dtype=torch.float32)
-                kernel = torch.ones((1, 1, 3, 3), device="cuda", dtype=torch.float32)
+                image = torch.ones((1, 1, 8, 8), device=device, dtype=torch.float32)
+                kernel = torch.ones((1, 1, 3, 3), device=device, dtype=torch.float32)
                 output = torch.nn.functional.conv2d(image, kernel)
-                torch.cuda.synchronize()
+                if device == "cuda":
+                    torch.cuda.synchronize()
+                else:
+                    torch.mps.synchronize()
                 if not bool((output == 9).all().item()):
-                    raise RuntimeError("Unexpected CUDA convolution result")
-        return ComputeStatus("cuda", "CUDA computation passed." if test_cuda else
-                             "CUDA detected; computation not tested. Run lisai doctor to verify.",
-                             version, runtime, name, "passed" if test_cuda else "not run")
+                    raise RuntimeError(f"Unexpected {device.upper()} convolution result")
+        detail = (f"{device.upper()} computation passed." if test else
+                  f"{device.upper()} detected. Run lisai doctor to verify computation.")
+        return ComputeStatus(device, detail, version, runtime, name,
+                             "passed" if device == "cuda" and test else "not run",
+                             "passed" if device == "mps" and test else "not run")
     except Exception as exc:
-        return ComputeStatus("error", f"CUDA check failed: {type(exc).__name__}: {exc}",
-                             version, runtime, name, "failed" if test_cuda else "not run")
+        return ComputeStatus("error", f"{device.upper()} check failed: {type(exc).__name__}: {exc}",
+                             version, runtime, name,
+                             "failed" if device == "cuda" and test_cuda else "not run",
+                             "failed" if device == "mps" and test_mps else "not run")
 
 
 def _version(name: str) -> str | None:
@@ -75,14 +98,14 @@ def _version(name: str) -> str | None:
         return None
 
 
-def check_environment(*, test_cuda: bool = True) -> dict:
+def check_environment(*, test_cuda: bool = True, test_mps: bool = True) -> dict:
     """Return portable diagnostics, including installed (not imported) Qt bindings."""
     return {
         "lisai": _version("lisai"),
         "python": platform.python_version(),
         "executable": sys.executable,
         "platform": platform.platform(),
-        "compute": asdict(check_compute(test_cuda=test_cuda)),
+        "compute": asdict(check_compute(test_cuda=test_cuda, test_mps=test_mps)),
         "qt_packages": {name: _version(name) for name in
                         ("QtPy", "PySide6", "PyQt6", "PySide2", "PyQt5")},
     }
@@ -95,7 +118,7 @@ def run_doctor(*, require_cuda: bool = False) -> int:
     report = check_environment()
     print(json.dumps(report, indent=2))
     compute = report["compute"]
-    if compute["device"] != "cuda":
+    if compute["device"] not in ("cuda", "mps"):
         print("GPU setup: https://pytorch.org/get-started/locally/ (install compatible PyTorch first).")
     if compute["device"] == "error" or (require_cuda and compute["device"] != "cuda"):
         return 1
