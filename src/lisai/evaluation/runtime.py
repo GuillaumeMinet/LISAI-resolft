@@ -15,14 +15,13 @@ from typing import Any, Literal, TypeAlias
 
 import torch
 
-from lisai_bootstrap import default_inference_device
-
 from lisai.infra.paths import Paths
 from lisai.infra.paths.checkpoint_resolution import (
     resolve_checkpoint_path as resolve_existing_checkpoint_path,
 )
 from lisai.models import load_noise_model, load_noise_model_from_paths
 from lisai.models.loader import init_model
+from lisai_bootstrap import default_inference_device
 
 from .saved_run import CheckpointMethod, SavedTrainingRun
 
