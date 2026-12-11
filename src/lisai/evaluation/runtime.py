@@ -21,6 +21,7 @@ from lisai.infra.paths.checkpoint_resolution import (
 )
 from lisai.models import load_noise_model, load_noise_model_from_paths
 from lisai.models.loader import init_model
+from lisai_bootstrap import default_inference_device
 
 from .saved_run import CheckpointMethod, SavedTrainingRun
 
@@ -42,8 +43,7 @@ class InferenceRuntime:
 
 
 def _default_device() -> torch.device:
-    """Pick CUDA when available, otherwise fall back to CPU."""
-    return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    return torch.device(default_inference_device())
 
 
 

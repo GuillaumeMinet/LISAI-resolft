@@ -125,17 +125,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", action="append", dest="models", help="Installed promoted-model name (repeatable)")
     parser.add_argument("--download", action="store_true", help="Download and install specified catalog models first")
     parser.add_argument("--archive", type=Path, action="append", default=[], help="Install a local .lisai.zip archive first (repeatable)")
-    parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda", "mps"), default="auto")
     parser.add_argument("--full", action="store_true", help="Test all normalization and temporal-edge modes")
     parser.add_argument("--report", type=Path, help="Optional JSON report output path")
     args = parser.parse_args(argv)
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("--device cuda requires a CUDA-enabled PyTorch with an available NVIDIA GPU")
+    if args.device == "mps" and not torch.backends.mps.is_available():
+        parser.error("--device mps requires PyTorch with an available Apple GPU")
     settings = Settings.from_workspace(args.workspace)
     paths = Paths(settings)
     report = {
         "python": sys.version.split()[0],
         "torch": torch.__version__,
+        "mps_available": torch.backends.mps.is_available(),
         "cuda_available": torch.cuda.is_available(),
         "cuda_device": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
         "requested_device": args.device,

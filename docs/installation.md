@@ -54,8 +54,14 @@ GPU availability and a tiny real CUDA convolution test. A nonzero exit status
 means the compute check failed, or CUDA was requested but unavailable. Without
 `--require-cuda`, a usable CPU installation is allowed. CUDA detection is not a
 guarantee of adequate GPU memory, model compatibility or performance. LISAI's
-auto-device policy uses CUDA when available and CPU otherwise; the shared
-inference panel displays that availability without executing a model.
+inference backend preference is CUDA, then Apple MPS, then CPU. On a Mac with
+an MPS-capable PyTorch installation, `lisai doctor` tests an MPS convolution.
+Use `predict(..., device="mps")` to select the Apple GPU explicitly. HDN uses
+FP32 on MPS. To exercise both default checkpoints in an initialized workspace:
+
+```bash
+python scripts/validate_promoted_model_inference.py --workspace /path/to/workspace --download --device mps
+```
 
 ## Existing ImSwitch2 / ImProcess environment
 

@@ -89,7 +89,7 @@ Tests in `tests/qt/test_inference_controls.py` can run with
 `QT_QPA_PLATFORM=offscreen` on a machine with a compatible Qt binding. Base
 LISAI imports and `lisai.application` remain usable without Qt installed.
 
-The shared panel shows the automatically selected CPU/CUDA device. This is an
+The shared panel shows the automatically selected CUDA, MPS or CPU device. This is an
 availability indicator, not a GPU execution guarantee. `refresh_compute_status()`
-refreshes it without a test kernel; run `lisai doctor --require-cuda` in the host
-environment for a real CUDA computation check.
+refreshes it without a test kernel; run `lisai doctor` in the host
+environment to test the selected GPU with a convolution.

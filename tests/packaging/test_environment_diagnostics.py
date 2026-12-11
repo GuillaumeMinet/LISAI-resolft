@@ -6,6 +6,7 @@ from lisai import diagnostics
 
 def test_cpu_status_and_doctor(monkeypatch, capsys):
     monkeypatch.setattr(torch.cuda, 'is_available', lambda: False)
+    monkeypatch.setattr(torch.backends.mps, 'is_available', lambda: False)
     status = diagnostics.check_compute(test_cuda=True)
     assert status.device == 'cpu' and status.cuda_test == 'not run'
     assert diagnostics.run_doctor() == 0
@@ -78,3 +79,20 @@ assert 'lisai' not in sys.modules
                             env=env, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr
     assert "simulated broken torch installation" in result.stdout
+
+
+@pytest.mark.parametrize("cuda,mps,device", [
+    (True, True, "cuda"), (False, True, "mps"), (False, False, "cpu"),
+])
+def test_auto_inference_matches_diagnostics(monkeypatch, cuda, mps, device):
+    from lisai.evaluation.runtime import _default_device
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: cuda)
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: mps)
+    assert _default_device().type == diagnostics.check_compute().device == device
+
+
+@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="requires an Apple GPU")
+def test_mps_doctor_convolution():
+    status = diagnostics.check_compute(test_mps=True)
+    assert status.device == "mps" and status.mps_test == "passed"
